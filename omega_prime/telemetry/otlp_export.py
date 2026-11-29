@@ -297,14 +297,14 @@ def _default_sender(endpoint: str) -> Callable[[str], None]:
     Each text snapshot from the registry is converted to real OTLP
     metrics and pushed with the exporter's own ``export()``.
     """
-    from opentelemetry.exporter.otlp.proto.http.metric_exporter import (
-        OTLPMetricExporter,
-    )
-
     # The scope class moved between SDK releases
     # (sdk.util.instrumentation_scope, then sdk.util.instrumentation);
     # probe dynamically so either layout resolves.
     import importlib
+
+    from opentelemetry.exporter.otlp.proto.http.metric_exporter import (
+        OTLPMetricExporter,
+    )
 
     try:
         _scope_mod = importlib.import_module(
