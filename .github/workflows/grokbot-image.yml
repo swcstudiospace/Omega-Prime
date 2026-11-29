@@ -93,22 +93,34 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Container engine (single-ID rootless podman)
-        run: sh .github/workflows/ci-podman-single-id.sh setup
+      - name: Container engine (rootless podman)
+        run: |
+          set -euo pipefail
+          # GitHub-hosted runners give the job user a full subordinate ID
+          # range, so stock rootless podman works as-is. The single-ID
+          # setup script (ci-podman-single-id.sh) was written for the
+          # retired omega-ci pool's locked-down container and is no
+          # longer used here.
+          if ! command -v podman >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y podman
+          fi
+          podman --version
+          if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
+            echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          fi
+          podman info --format '{{.Host.Security.Rootless}} rootless, graphDriver={{.Store.GraphDriverName}}' 
 
       - name: Build image
         # --format docker keeps the Dockerfile HEALTHCHECK (OCI images drop it).
-        # chroot isolation plus the single-ID fakechown preload lets RUN
-        # steps chown to uid 10001 without a subordinate range. The preload
-        # is a build mount, not part of the committed image.
+        # Hosted rootless podman has a full subordinate range, so RUN steps
+        # can chown to uid 10001 natively; the retired pool needed chroot
+        # isolation plus a fakechown preload for the same effect.
         run: |
           set -euo pipefail
           podman build \
-            --isolation=chroot \
             --format docker \
             --pull=missing \
-            --env "LD_PRELOAD=/opt/ci-fakechown.so" \
-            -v "${OMEGA_CI_FAKECHOWN}:/opt/ci-fakechown.so:ro" \
             --tag "$IMAGE_TAG" \
             --file Dockerfile .
 
@@ -623,8 +635,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Container engine (single-ID rootless podman)
-        run: sh .github/workflows/ci-podman-single-id.sh setup
+      - name: Container engine (rootless podman)
+        run: |
+          set -euo pipefail
+          # GitHub-hosted runners give the job user a full subordinate ID
+          # range, so stock rootless podman works as-is. The single-ID
+          # setup script (ci-podman-single-id.sh) was written for the
+          # retired omega-ci pool's locked-down container and is no
+          # longer used here.
+          if ! command -v podman >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y podman
+          fi
+          podman --version
+          if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
+            echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          fi
+          podman info --format '{{.Host.Security.Rootless}} rootless, graphDriver={{.Store.GraphDriverName}}' 
 
       - name: Bind the manual input to this ref
         env:

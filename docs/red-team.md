@@ -477,7 +477,7 @@ The tools speak the upstream loopback HTTP API, not MCP:
   `omega-prime.json`.
 - The sidecar is T3MP3ST itself, checked out as the tracked root
   `redteam/` submodule (remote `https://github.com/swcstudiospace/purple-team.git`,
-  commit `d1a22097a1402976621ed6affa632981fb105ca7` per `VENDOR.md`) and
+  commit `53152314ba4e2305770c81252657dfe72d912884` per `VENDOR.md`) and
   started separately — Omega Prime does not start, supervise, install, or
   auto-launch it. See [Backend checkout and start](#backend-checkout-and-start).
 ## Backend checkout and start

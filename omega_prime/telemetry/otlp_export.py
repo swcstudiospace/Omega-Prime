@@ -301,14 +301,21 @@ def _default_sender(endpoint: str) -> Callable[[str], None]:
         OTLPMetricExporter,
     )
 
+    # The scope class moved between SDK releases
+    # (sdk.util.instrumentation_scope, then sdk.util.instrumentation);
+    # probe dynamically so either layout resolves.
+    import importlib
+
     try:
-        from opentelemetry.sdk.util import instrumentation_scope as _scope_mod
-
-        _scope_cls = _scope_mod.InstrumentationScope
+        _scope_mod = importlib.import_module(
+            "opentelemetry.sdk.util.instrumentation_scope"
+        )
     except ImportError:
-        from opentelemetry.sdk.util import instrumentation as _scope_mod
+        _scope_mod = importlib.import_module(
+            "opentelemetry.sdk.util.instrumentation"
+        )
 
-        _scope_cls = _scope_mod.InstrumentationScope
+    _scope_cls = _scope_mod.InstrumentationScope
     from opentelemetry.sdk.metrics import export as _sdk_export
     from opentelemetry.sdk.resources import Resource as _Resource
 
