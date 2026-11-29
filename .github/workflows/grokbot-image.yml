@@ -106,6 +106,17 @@ jobs:
             sudo apt-get install -y podman
           fi
           podman --version
+          # The steps below were written against the retired pool's
+          # docker->podman engine shim: they drive podman-only flags
+          # (--uidmap, healthcheck run) through the `docker` name.
+          # Recreate that shim so the steps keep their exact semantics
+          # with podman as the engine; the runner's real Docker is not
+          # used by this workflow.
+          shim_dir="${RUNNER_TEMP}/engine-shim"
+          mkdir -p "$shim_dir"
+          printf '#!/bin/sh\nexec podman "$@"\n' > "$shim_dir/docker"
+          chmod +x "$shim_dir/docker"
+          echo "$shim_dir" >> "$GITHUB_PATH"
           if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
             echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
           fi
@@ -648,6 +659,17 @@ jobs:
             sudo apt-get install -y podman
           fi
           podman --version
+          # The steps below were written against the retired pool's
+          # docker->podman engine shim: they drive podman-only flags
+          # (--uidmap, healthcheck run) through the `docker` name.
+          # Recreate that shim so the steps keep their exact semantics
+          # with podman as the engine; the runner's real Docker is not
+          # used by this workflow.
+          shim_dir="${RUNNER_TEMP}/engine-shim"
+          mkdir -p "$shim_dir"
+          printf '#!/bin/sh\nexec podman "$@"\n' > "$shim_dir/docker"
+          chmod +x "$shim_dir/docker"
+          echo "$shim_dir" >> "$GITHUB_PATH"
           if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
             echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
           fi

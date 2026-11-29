@@ -311,9 +311,7 @@ def _default_sender(endpoint: str) -> Callable[[str], None]:
             "opentelemetry.sdk.util.instrumentation_scope"
         )
     except ImportError:
-        _scope_mod = importlib.import_module(
-            "opentelemetry.sdk.util.instrumentation"
-        )
+        _scope_mod = importlib.import_module("opentelemetry.sdk.util.instrumentation")
 
     _scope_cls = _scope_mod.InstrumentationScope
     from opentelemetry.sdk.metrics import export as _sdk_export
