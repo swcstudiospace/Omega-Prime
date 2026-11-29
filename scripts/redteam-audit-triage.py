@@ -74,6 +74,37 @@ TRIAGED: dict[str, tuple[str, str]] = {
         "2026-10-14",
         "Moderate GHSA-82fw-gwwq-j7x9 (vitest @vitest/mocker path traversal, CVSS 5.9); dev-only test runner, never loaded by the loopback sidecar; default-off family, never in the runtime image.",
     ),
+    # Audit at pin 53152314, 2026-11-30 (the first GitHub-hosted run of
+    # this job). 53152314 is the purple-team upstream HEAD, so no fixed
+    # upstream release exists to bump to; the fix belongs in that repo's
+    # lockfile. In this repo the Node tree is audit-only: nothing Node
+    # enters Omega Prime's runtime path or image, and the sidecar
+    # backend that loads these packages is not adapted into Omega Prime
+    # (VENDOR.md).
+    "GHSA-27r3-jxmh-p828::node_modules/body-parser": (
+        "2026-11-30",
+        "High GHSA-27r3-jxmh-p828 on the top-level body-parser copy, via @modelcontextprotocol/sdk in the vendored redteam sidecar backend. Audit-only in this repo; never in the runtime image; fix belongs in the upstream purple-team lockfile (pin 53152314 is upstream HEAD).",
+    ),
+    "GHSA-27r3-jxmh-p828::node_modules/@modelcontextprotocol/sdk/node_modules/body-parser": (
+        "2026-11-30",
+        "High GHSA-27r3-jxmh-p828 on the nested body-parser copy under @modelcontextprotocol/sdk in the vendored redteam sidecar backend. Audit-only in this repo; never in the runtime image; fix belongs in the upstream purple-team lockfile (pin 53152314 is upstream HEAD).",
+    ),
+    "GHSA-2m5v-pch6-74hx::node_modules/undici": (
+        "2026-11-30",
+        "High GHSA-2m5v-pch6-74hx on undici in the vendored redteam sidecar backend. Audit-only in this repo; never in the runtime image; fix belongs in the upstream purple-team lockfile (pin 53152314 is upstream HEAD).",
+    ),
+    "GHSA-4w7w-5xrc-9h26::node_modules/undici": (
+        "2026-11-30",
+        "High GHSA-4w7w-5xrc-9h26 on undici in the vendored redteam sidecar backend. Audit-only in this repo; never in the runtime image; fix belongs in the upstream purple-team lockfile (pin 53152314 is upstream HEAD).",
+    ),
+    "GHSA-qrxm-fqhp-jwvm::node_modules/undici": (
+        "2026-11-30",
+        "High GHSA-qrxm-fqhp-jwvm on undici in the vendored redteam sidecar backend. Audit-only in this repo; never in the runtime image; fix belongs in the upstream purple-team lockfile (pin 53152314 is upstream HEAD).",
+    ),
+    "GHSA-xjj6-f33q-929c::node_modules/undici": (
+        "2026-11-30",
+        "High GHSA-xjj6-f33q-929c on undici in the vendored redteam sidecar backend. Audit-only in this repo; never in the runtime image; fix belongs in the upstream purple-team lockfile (pin 53152314 is upstream HEAD).",
+    ),
 }
 
 _HIGH = ("high", "critical")

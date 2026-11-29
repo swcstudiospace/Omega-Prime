@@ -2,7 +2,7 @@
 
 Provenance
     Upstream remote: https://github.com/swcstudiospace/purple-team.git
-    Upstream commit: d1a22097a1402976621ed6affa632981fb105ca7
+    Upstream commit: 53152314ba4e2305770c81252657dfe72d912884
     License: MIT (see ``pack/LICENSE``)
     Copyright: 2026 SWC Studio Space
     Vendored: 2026-10-23

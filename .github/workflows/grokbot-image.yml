@@ -21,7 +21,7 @@ name: grokbot-image
 # refuses until one is explicitly configured (a separately authorized future
 # prerequisite); that refusal is the safe behavior, not a misconfiguration.
 #
-# Runner: both jobs run on the omega-ci pool ([self-hosted, linux, x64,
+# Runner: both jobs run on the GitHub-hosted runners (ubuntu-latest; formerly the omega-ci pool [self-hosted, linux, x64,
 # omega-ci], docs/ci-runners.md), never on GitHub-hosted runners. The pool has
 # no Docker daemon and no sudo. Rootless podman cannot apply the image's
 # subordinate uid range (setuid newuidmap gets EPERM; CapEff is 0), but a
@@ -84,7 +84,7 @@ concurrency:
 jobs:
   image:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       IMAGE_TAG: omega-prime-mcp:ci
@@ -93,22 +93,67 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Container engine (single-ID rootless podman)
-        run: sh .github/workflows/ci-podman-single-id.sh setup
+      - name: Container engine (rootless podman)
+        run: |
+          set -euo pipefail
+          # GitHub-hosted runners give the job user a full subordinate ID
+          # range, so stock rootless podman works as-is. The single-ID
+          # setup script (ci-podman-single-id.sh) was written for the
+          # retired omega-ci pool's locked-down container and is no
+          # longer used here.
+          if ! command -v podman >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y podman
+          fi
+          podman --version
+          # The steps below were written against the retired pool's
+          # docker->podman engine shim: they drive podman-only flags
+          # (--uidmap, healthcheck run) through the `docker` name.
+          # Recreate that shim so the steps keep their exact semantics
+          # with podman as the engine; the runner's real Docker is not
+          # used by this workflow.
+          shim_dir="${RUNNER_TEMP}/engine-shim"
+          mkdir -p "$shim_dir"
+          printf '#!/bin/sh\nexec podman "$@"\n' > "$shim_dir/docker"
+          chmod +x "$shim_dir/docker"
+          echo "$shim_dir" >> "$GITHUB_PATH"
+          # The steps run containers with a single-ID --uidmap; crun
+          # then refuses podman's default net.ipv4.ping_group_range
+          # sysctl (the range is not mapped in the user namespace).
+          # The retired pool's setup wrote a containers.conf with no
+          # default sysctls; do the same here.
+          conf_dir="${RUNNER_TEMP}/engine-conf"
+          mkdir -p "$conf_dir"
+          printf '[containers]\ndefault_sysctls = []\n' > "$conf_dir/containers.conf"
+          echo "CONTAINERS_CONF=$conf_dir/containers.conf" >> "$GITHUB_ENV"
+          # The SBOM step needs trivy, which the retired runner image
+          # preinstalled. Install the same pinned release the same way
+          # (deploy/ci-runner-desktop/Dockerfile: version + sha256).
+          if ! command -v trivy >/dev/null 2>&1; then
+            trivy_version="0.76.1"
+            trivy_sha256="c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0"
+            curl -fsSL -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v${trivy_version}/trivy_${trivy_version}_Linux-64bit.tar.gz"
+            printf '%s  %s\n' "$trivy_sha256" "$RUNNER_TEMP/trivy.tgz" | sha256sum -c -
+            sudo tar -xzf "$RUNNER_TEMP/trivy.tgz" -C /usr/local/bin trivy
+            sudo chown root:root /usr/local/bin/trivy
+            sudo chmod 0755 /usr/local/bin/trivy
+          fi
+          trivy --version
+          if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
+            echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          fi
+          podman info --format '{{.Host.Security.Rootless}} rootless, graphDriver={{.Store.GraphDriverName}}' 
 
       - name: Build image
         # --format docker keeps the Dockerfile HEALTHCHECK (OCI images drop it).
-        # chroot isolation plus the single-ID fakechown preload lets RUN
-        # steps chown to uid 10001 without a subordinate range. The preload
-        # is a build mount, not part of the committed image.
+        # Hosted rootless podman has a full subordinate range, so RUN steps
+        # can chown to uid 10001 natively; the retired pool needed chroot
+        # isolation plus a fakechown preload for the same effect.
         run: |
           set -euo pipefail
           podman build \
-            --isolation=chroot \
             --format docker \
             --pull=missing \
-            --env "LD_PRELOAD=/opt/ci-fakechown.so" \
-            -v "${OMEGA_CI_FAKECHOWN}:/opt/ci-fakechown.so:ro" \
             --tag "$IMAGE_TAG" \
             --file Dockerfile .
 
@@ -599,7 +644,7 @@ jobs:
     name: Publish the validated image
     needs: [image]
     if: github.event_name == 'workflow_dispatch' && inputs.publish == true
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     # The environment name alone authorizes nothing: GitHub auto-creates an
     # unprotected environment on first use, so the observation step below fails
@@ -623,8 +668,56 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Container engine (single-ID rootless podman)
-        run: sh .github/workflows/ci-podman-single-id.sh setup
+      - name: Container engine (rootless podman)
+        run: |
+          set -euo pipefail
+          # GitHub-hosted runners give the job user a full subordinate ID
+          # range, so stock rootless podman works as-is. The single-ID
+          # setup script (ci-podman-single-id.sh) was written for the
+          # retired omega-ci pool's locked-down container and is no
+          # longer used here.
+          if ! command -v podman >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y podman
+          fi
+          podman --version
+          # The steps below were written against the retired pool's
+          # docker->podman engine shim: they drive podman-only flags
+          # (--uidmap, healthcheck run) through the `docker` name.
+          # Recreate that shim so the steps keep their exact semantics
+          # with podman as the engine; the runner's real Docker is not
+          # used by this workflow.
+          shim_dir="${RUNNER_TEMP}/engine-shim"
+          mkdir -p "$shim_dir"
+          printf '#!/bin/sh\nexec podman "$@"\n' > "$shim_dir/docker"
+          chmod +x "$shim_dir/docker"
+          echo "$shim_dir" >> "$GITHUB_PATH"
+          # The steps run containers with a single-ID --uidmap; crun
+          # then refuses podman's default net.ipv4.ping_group_range
+          # sysctl (the range is not mapped in the user namespace).
+          # The retired pool's setup wrote a containers.conf with no
+          # default sysctls; do the same here.
+          conf_dir="${RUNNER_TEMP}/engine-conf"
+          mkdir -p "$conf_dir"
+          printf '[containers]\ndefault_sysctls = []\n' > "$conf_dir/containers.conf"
+          echo "CONTAINERS_CONF=$conf_dir/containers.conf" >> "$GITHUB_ENV"
+          # The SBOM step needs trivy, which the retired runner image
+          # preinstalled. Install the same pinned release the same way
+          # (deploy/ci-runner-desktop/Dockerfile: version + sha256).
+          if ! command -v trivy >/dev/null 2>&1; then
+            trivy_version="0.76.1"
+            trivy_sha256="c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0"
+            curl -fsSL -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v${trivy_version}/trivy_${trivy_version}_Linux-64bit.tar.gz"
+            printf '%s  %s\n' "$trivy_sha256" "$RUNNER_TEMP/trivy.tgz" | sha256sum -c -
+            sudo tar -xzf "$RUNNER_TEMP/trivy.tgz" -C /usr/local/bin trivy
+            sudo chown root:root /usr/local/bin/trivy
+            sudo chmod 0755 /usr/local/bin/trivy
+          fi
+          trivy --version
+          if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
+            echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          fi
+          podman info --format '{{.Host.Security.Rootless}} rootless, graphDriver={{.Store.GraphDriverName}}' 
 
       - name: Bind the manual input to this ref
         env:

@@ -1,7 +1,9 @@
-"""The omega-ci end-to-end smoke workflow stays minimal and safe.
+"""The CI smoke workflow stays minimal and safe.
 
-It runs on the self-hosted pool, so it must be manual-only (no schedule,
-PD-12; no pull_request trigger), read-only, secret-free and checkout-free.
+It is manual-only (no schedule, PD-12; no pull_request trigger),
+read-only, secret-free and checkout-free. It originally smoke-tested
+the retired self-hosted omega-ci pool; since the move to GitHub-hosted
+CI it serves as a manual canary that a hosted runner answers.
 """
 
 from __future__ import annotations
@@ -10,13 +12,11 @@ from pathlib import Path
 
 import yaml
 
-from omega_prime.ci_runners.settings import DEFAULT_LABELS
-
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = ROOT / ".github" / "workflows" / "omega-ci-smoke.yml"
 
 
-def test_smoke_workflow_is_manual_read_only_and_targets_the_pool() -> None:
+def test_smoke_workflow_is_manual_read_only_and_targets_hosted() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     doc = yaml.safe_load(text)
     triggers = doc.get(True, doc.get("on"))  # YAML 1.1 reads bare `on` as True
@@ -24,7 +24,7 @@ def test_smoke_workflow_is_manual_read_only_and_targets_the_pool() -> None:
     assert doc["permissions"] == {"contents": "read"}
     [(name, job)] = doc["jobs"].items()
     assert name == "smoke"
-    assert tuple(job["runs-on"]) == DEFAULT_LABELS
+    assert job["runs-on"] == "ubuntu-latest"
     assert job["timeout-minutes"] == 10
     assert "permissions" not in job and "container" not in job
     runs = [step["run"] for step in job["steps"]]

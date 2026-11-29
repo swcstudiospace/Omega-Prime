@@ -52,7 +52,7 @@ concurrency:
 jobs:
   parity:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -77,23 +77,31 @@ jobs:
           ref: ${{ steps.pin.outputs.commit }}
           path: prime-agent
 
-      - name: rust toolchain (runner image)
+      - name: rust toolchain (pinned)
         env:
           PIN_TOOLCHAIN: ${{ steps.pin.outputs.toolchain }}
         run: |
           set -euo pipefail
-          # The rustup proxies under /opt/rust/cargo/bin write a temp file in the
-          # read-only RUSTUP_HOME, and they try a channel sync when the pin is
-          # absent. Call the image's real toolchain binaries instead.
+          # The retired omega-ci runner image preinstalled the pinned
+          # toolchain under /opt/rust; GitHub-hosted runners do not, so
+          # install the pin with rustup there. Either way, call the real
+          # toolchain binaries, not the rustup proxies (the proxies write
+          # a temp file into RUSTUP_HOME and try a channel sync when the
+          # pin is absent).
           bin="/opt/rust/rustup/toolchains/${PIN_TOOLCHAIN}-x86_64-unknown-linux-gnu/bin"
           if [ ! -x "$bin/rustc" ] || [ ! -x "$bin/cargo" ]; then
-            echo "::error::Rust $PIN_TOOLCHAIN (the contract pin) is not in the omega-ci runner image; add it there (deploy/ci-runner-desktop/Dockerfile RUST_PARITY_VERSION)"
-            exit 1
+            rustup toolchain install "$PIN_TOOLCHAIN" --profile minimal
+            bin="${RUSTUP_HOME:-$HOME/.rustup}/toolchains/${PIN_TOOLCHAIN}-x86_64-unknown-linux-gnu/bin"
           fi
           echo "$bin" >> "$GITHUB_PATH"
           export PATH="$bin:$PATH"
           "$bin/rustc" --version
           "$bin/cargo" --version
+          if ! command -v cargo-deny >/dev/null 2>&1; then
+            # Version mirrors the retired runner image pin
+            # (deploy/ci-runner-desktop/Dockerfile CARGO_DENY_VERSION).
+            "$bin/cargo" install cargo-deny --locked --version 0.20.2
+          fi
           cargo deny --version
 
       - name: cargo cache
@@ -156,7 +164,7 @@ jobs:
 
   native:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -182,23 +190,31 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: rust toolchain (runner image)
+      - name: rust toolchain (pinned)
         env:
           PIN_TOOLCHAIN: ${{ steps.pin.outputs.toolchain }}
         run: |
           set -euo pipefail
-          # The rustup proxies under /opt/rust/cargo/bin write a temp file in the
-          # read-only RUSTUP_HOME, and they try a channel sync when the pin is
-          # absent. Call the image's real toolchain binaries instead.
+          # The retired omega-ci runner image preinstalled the pinned
+          # toolchain under /opt/rust; GitHub-hosted runners do not, so
+          # install the pin with rustup there. Either way, call the real
+          # toolchain binaries, not the rustup proxies (the proxies write
+          # a temp file into RUSTUP_HOME and try a channel sync when the
+          # pin is absent).
           bin="/opt/rust/rustup/toolchains/${PIN_TOOLCHAIN}-x86_64-unknown-linux-gnu/bin"
           if [ ! -x "$bin/rustc" ] || [ ! -x "$bin/cargo" ]; then
-            echo "::error::Rust $PIN_TOOLCHAIN (the contract pin) is not in the omega-ci runner image; add it there (deploy/ci-runner-desktop/Dockerfile RUST_PARITY_VERSION)"
-            exit 1
+            rustup toolchain install "$PIN_TOOLCHAIN" --profile minimal
+            bin="${RUSTUP_HOME:-$HOME/.rustup}/toolchains/${PIN_TOOLCHAIN}-x86_64-unknown-linux-gnu/bin"
           fi
           echo "$bin" >> "$GITHUB_PATH"
           export PATH="$bin:$PATH"
           "$bin/rustc" --version
           "$bin/cargo" --version
+          if ! command -v cargo-deny >/dev/null 2>&1; then
+            # Version mirrors the retired runner image pin
+            # (deploy/ci-runner-desktop/Dockerfile CARGO_DENY_VERSION).
+            "$bin/cargo" install cargo-deny --locked --version 0.20.2
+          fi
           cargo deny --version
 
       - name: cargo cache

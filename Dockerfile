@@ -19,7 +19,11 @@ RUN groupadd --system --gid 10001 omega-prime \
  && install -d -o 10001 -g 10001 -m 0700 \
       /var/lib/omega-prime /var/lib/omega-prime/state /var/lib/omega-prime/audit
 COPY --from=build /opt/venv /opt/venv
-COPY --chmod=a+rX,go-w omega_prime /app/omega_prime
+COPY omega_prime /app/omega_prime
+# World-readable, never group/other-writable. A RUN chmod replaces the
+# COPY --chmod=a+rX,go-w form, which the hosted runners' buildah cannot
+# parse; the resulting permissions are identical.
+RUN chmod -R a+rX,go-w /app/omega_prime
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONPATH=/app \
     PYTHONUNBUFFERED=1 \
