@@ -3384,7 +3384,9 @@ def test_tick_quiet_hours_dry_run_holds_quiet(tmp_path):
 
 
 def test_tick_quiet_hours_notices_still_fire(tmp_path, fresh_notices):
-    now = datetime.now(UTC)
+    # The grant window is authored against the tick's injected now (the
+    # instant the notice classification must use), not the wall clock.
+    now = _QUIET_NIGHT.replace(tzinfo=UTC)
     grant = tmp_path / "roe.json"
     grant.write_text(
         json.dumps(

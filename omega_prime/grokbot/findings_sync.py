@@ -3134,14 +3134,17 @@ def _tick_grant_items(
 
 
 def _expiry_notice_states(
-    config: Mapping[str, Any] | None, node: Mapping[str, Any]
+    config: Mapping[str, Any] | None, node: Mapping[str, Any], now: Any = None
 ) -> list[dict[str, Any]]:
     """Watchdog states for the tick's grants that need a notice (O11).
 
     One ``watchdog_check`` dict per grant artifact, filtered to
-    ``expiring-7d``/``expiring-1d``/``expired``. No grant context,
-    unreadable artifacts, or healthy (``valid``/``missing``/``invalid``)
-    grants yield ``[]``. Never raises.
+    ``expiring-7d``/``expiring-1d``/``expired``. Grants are classified
+    at the tick's ``now`` when one is supplied, so a caller-injected
+    clock stays authoritative for notices exactly as it is for the
+    dispatch itself. No grant context, unreadable artifacts, or
+    healthy (``valid``/``missing``/``invalid``) grants yield ``[]``.
+    Never raises.
     """
     try:
         from omega_prime.grokbot.roe_lifecycle import (
@@ -3153,7 +3156,7 @@ def _expiry_notice_states(
     try:
         states: list[dict[str, Any]] = []
         for item in _tick_grant_items(config, node):
-            state = watchdog_check(item)
+            state = watchdog_check(item, now=now)
             if isinstance(state, dict) and state.get("state") in EXPIRY_NOTICE_STATES:
                 states.append(state)
         return states
@@ -3497,6 +3500,7 @@ def _expiry_notices_for_tick(
     *,
     runner: GhRunner | None = None,
     dry_run: bool = False,
+    now: Any = None,
 ) -> list[dict[str, Any]]:
     """Deliver (or digest) expiry notices for the tick's grants (O11).
 
@@ -3517,7 +3521,7 @@ def _expiry_notices_for_tick(
     except Exception:
         return notices
     try:
-        for watch in _expiry_notice_states(config, node):
+        for watch in _expiry_notice_states(config, node, now=now):
             try:
                 artifact_id = str(watch.get("artifact_id", "") or "unknown-artifact")
                 name = str(watch.get("state", "") or "unknown")
@@ -3756,7 +3760,7 @@ def tick(
         return skipped
     _record_grant_decision(config, node, effective_tracker, "allow")
     notices = _expiry_notices_for_tick(
-        config, node, effective_tracker, runner=runner, dry_run=dry_run
+        config, node, effective_tracker, runner=runner, dry_run=dry_run, now=now
     )
     conflicts = _grant_conflicts_for_tick(config, node)
     sync_budget, budget_invalid = _sync_budget_status(node, effective_tracker)
