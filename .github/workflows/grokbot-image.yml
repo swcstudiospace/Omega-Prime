@@ -117,6 +117,15 @@ jobs:
           printf '#!/bin/sh\nexec podman "$@"\n' > "$shim_dir/docker"
           chmod +x "$shim_dir/docker"
           echo "$shim_dir" >> "$GITHUB_PATH"
+          # The steps run containers with a single-ID --uidmap; crun
+          # then refuses podman's default net.ipv4.ping_group_range
+          # sysctl (the range is not mapped in the user namespace).
+          # The retired pool's setup wrote a containers.conf with no
+          # default sysctls; do the same here.
+          conf_dir="${RUNNER_TEMP}/engine-conf"
+          mkdir -p "$conf_dir"
+          printf '[containers]\ndefault_sysctls = []\n' > "$conf_dir/containers.conf"
+          echo "CONTAINERS_CONF=$conf_dir/containers.conf" >> "$GITHUB_ENV"
           if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
             echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
           fi
@@ -670,6 +679,15 @@ jobs:
           printf '#!/bin/sh\nexec podman "$@"\n' > "$shim_dir/docker"
           chmod +x "$shim_dir/docker"
           echo "$shim_dir" >> "$GITHUB_PATH"
+          # The steps run containers with a single-ID --uidmap; crun
+          # then refuses podman's default net.ipv4.ping_group_range
+          # sysctl (the range is not mapped in the user namespace).
+          # The retired pool's setup wrote a containers.conf with no
+          # default sysctls; do the same here.
+          conf_dir="${RUNNER_TEMP}/engine-conf"
+          mkdir -p "$conf_dir"
+          printf '[containers]\ndefault_sysctls = []\n' > "$conf_dir/containers.conf"
+          echo "CONTAINERS_CONF=$conf_dir/containers.conf" >> "$GITHUB_ENV"
           if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
             echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
           fi
