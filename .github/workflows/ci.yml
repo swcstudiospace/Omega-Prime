@@ -6,7 +6,7 @@ on:
 
 # Shared receipt logic lives in omega_prime/scripts/ci_receipt.py (stdlib only).
 #
-# Runner: every job runs on the omega-ci pool ([self-hosted, linux, x64,
+# Runner: every job runs on the GitHub-hosted runners (ubuntu-latest; formerly the omega-ci pool [self-hosted, linux, x64,
 # omega-ci], docs/ci-runners.md), never on GitHub-hosted runners. Interpreters
 # and Node come from the runner image's read-only tool cache (setup-python /
 # setup-node cache hits); installs land in the job's own HOME.
@@ -28,7 +28,7 @@ concurrency:
 jobs:
   verify:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -152,7 +152,7 @@ jobs:
           if-no-files-found: warn
   lint:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -223,7 +223,7 @@ jobs:
         run: python3 omega_prime/scripts/ci_receipt.py summary
   types:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -291,7 +291,7 @@ jobs:
         run: python3 omega_prime/scripts/ci_receipt.py summary
   docs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -323,7 +323,7 @@ jobs:
   # fails the job naming the disagreeing pair (see sidecar/provenance.py).
   redteam-provenance:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
@@ -347,7 +347,7 @@ jobs:
   # binary, no network.
   sandbox-policy-drift:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
@@ -378,7 +378,7 @@ jobs:
 
   eventstream-ts:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
@@ -414,7 +414,7 @@ jobs:
   # skipped or moved off the pool.
   eventstream-it:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read

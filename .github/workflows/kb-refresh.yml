@@ -5,7 +5,7 @@ on:
     - cron: "23 4 * * 1"
   workflow_dispatch:
 
-# Runner: every job runs on the omega-ci pool ([self-hosted, linux, x64,
+# Runner: every job runs on the GitHub-hosted runners (ubuntu-latest; formerly the omega-ci pool [self-hosted, linux, x64,
 # omega-ci], docs/ci-runners.md), never on GitHub-hosted runners. Interpreters
 # and Node come from the runner image's read-only tool cache (setup-python /
 # setup-node cache hits); installs land in the job's own HOME.
@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   refresh:
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: write

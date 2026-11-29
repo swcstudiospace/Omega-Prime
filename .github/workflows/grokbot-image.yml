@@ -21,7 +21,7 @@ name: grokbot-image
 # refuses until one is explicitly configured (a separately authorized future
 # prerequisite); that refusal is the safe behavior, not a misconfiguration.
 #
-# Runner: both jobs run on the omega-ci pool ([self-hosted, linux, x64,
+# Runner: both jobs run on the GitHub-hosted runners (ubuntu-latest; formerly the omega-ci pool [self-hosted, linux, x64,
 # omega-ci], docs/ci-runners.md), never on GitHub-hosted runners. The pool has
 # no Docker daemon and no sudo. Rootless podman cannot apply the image's
 # subordinate uid range (setuid newuidmap gets EPERM; CapEff is 0), but a
@@ -84,7 +84,7 @@ concurrency:
 jobs:
   image:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       IMAGE_TAG: omega-prime-mcp:ci
@@ -599,7 +599,7 @@ jobs:
     name: Publish the validated image
     needs: [image]
     if: github.event_name == 'workflow_dispatch' && inputs.publish == true
-    runs-on: [self-hosted, linux, x64, omega-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     # The environment name alone authorizes nothing: GitHub auto-creates an
     # unprotected environment on first use, so the observation step below fails
