@@ -4,19 +4,19 @@ milestone: v21
 milestone_name: Task Dashboard
 current_phase: 106
 current_phase_name: Command Center polish
-status: Phase 106 local implementation and offline verification complete with environment and outer-driver gates pending; no milestone audit, completion, or cleanup was run.
-stopped_at: Phase 106 local implementation and offline verification; broad Python collection and host-only evidence remain pending.
-last_updated: "2026-10-21T10:16:57Z"
-state_head: ad3942b0c18db0c0f845746642323e075dada117
+status: Phase 106 local implementation and offline verification complete with environment and outer-driver gates pending; no milestone audit, completion, or cleanup was run. STATE reconciled 2026-11-30: the Muse-layer program is complete, PR #121 merged the GitHub-hosted CI retarget (main bcc1da7), and the SOTA Hardening program has started with Phase 1.
+stopped_at: Phase 106 local implementation and offline verification; broad Python collection and host-only evidence remain pending. SOTA Hardening Phase 1 (purple-cycle RoE notice clock fix + this STATE reconciliation) in progress on its branch.
+last_updated: "2026-11-29T20:22:54Z"
+state_head: bcc1da7a2eb941e984650d02c8520c372d846606
 progress:
   total_phases: 3
   completed_phases: 1
   total_plans: 22
   completed_plans: 17
   percent: 0
-last_activity: 2026-10-21
+last_activity: 2026-11-30
 current_plan: 05
-last_activity_desc: Phase 106 plans 01–05 implemented; frontend install/full tests/build, focused dashboard tests and docs/public-repo tests passed. Broad dashboard collection is blocked by missing mcp/apscheduler; host GitHub/Herdr/browser/signed-sandbox evidence remains outer-driver work.
+last_activity_desc: Phase 106 plans 01–05 implemented; frontend install/full tests/build, focused dashboard tests and docs/public-repo tests passed. Broad dashboard collection is blocked by missing mcp/apscheduler; host GitHub/Herdr/browser/signed-sandbox evidence remains outer-driver work. Since then: the Omega-Prime Muse-layer program completed (connector routing + leverage-pass convention live), PR #121 retargeted all workflows to GitHub-hosted runners and merged (main bcc1da7), and the SOTA Hardening program started — Phase 1 fixes the purple-cycle RoE expiry-notice clock and reconciles this file.
 ---
 
 # Project State
@@ -32,6 +32,8 @@ See: .planning/PROJECT.md (updated 2026-10-12)
 
 **Current focus:** v21 Task Dashboard (Phases 104–106). Phase 104 is complete. Phase 105 local implementation is recorded on `feat/command-center`; Phase 106 local implementation and offline verification are recorded on `feat/command-center-polish`, with broad Python collection and host evidence pending. v20 Phase 97 remains separately deferred pending upstream MCP contract evidence; Phase 77.1 UAT remains user-owned.
 
+**Post-2026-10-21 (STATE reconciled 2026-11-30):** The Omega-Prime Muse-layer program is complete: the tool host is reachable from Muse through the omega connector with a reviewed read/check allowlist, the AGENTS.md routing table and the leverage-pass convention govern delegated work, and the tracking gateway materializes phases as tracker issues mirrored in Notion. PR #121 merged the retarget of all 23 CI jobs across the 10 workflow files from the retired self-hosted runner pool to GitHub-hosted runners (main `bcc1da7`); the all-green rule applies to new PRs there, with one documented exception granted at merge time for two pre-existing purple-cycle test failures. The SOTA Hardening program is now running the outstanding milestones in order: Phase 1 (the purple-cycle RoE expiry-notice clock fix — expiry notices in `findings_sync.tick` were classified on the wall clock instead of the tick's authoritative `now`, so a valid grant could also fire an "expired" notice POST — plus this STATE reconciliation), then landing Dashboard 105/106 from `feat/command-center-polish` with its acceptance gates and milestone audit, then Event Stream 106–108, stopping before the paid Railway cutover.
+
 ## Parallel milestone — v21 Event Stream (00046)
 
 Phase 105 complete on `gsd/00046-event-stream` (PR #86). Plans 105-01..04 shipped; coverage ≥90%; next 106–108, stop before paid Railway cutover.
@@ -43,6 +45,8 @@ Started 2026-10-23 (AEDT) on branch `gsd/00046-event-stream`, in parallel with v
 Phase: 106 (Command Center polish) — LOCAL IMPLEMENTATION COMPLETE; ACCEPTANCE GATES PENDING
 Plan: 05 (5/5 phase plans executed; `106-SUMMARY.md` records tests and limitations).
 Status: Frontend npm install, full Vitest suite, production build and build-asset inspection passed; dashboard-file family passed 158 with 1 skipped; dashboard app/static serving passed 13 with 1 skipped; docs/public-repo tests passed 31. The required broad dashboard selector exited 2 during collection because `mcp` and `apscheduler` are absent. Ruff, mypy and polyglot-check are unavailable in this environment. Live GitHub/Herdr, browser screenshots, signed sandbox evidence and real-terminal verification remain pending. No milestone audit/complete/cleanup, export, push, PR, restart of 7421, or merge was run.
+
+Update (2026-11-30): CI now runs on GitHub-hosted runners (PR #121, main `bcc1da7`), so the Phase 106 acceptance gates are scheduled as the SOTA Hardening program's Dashboard phase: PR `feat/command-center-polish`, run the pending gates under hosted CI, then the v21 milestone audit and closeout. Host-only evidence (live GitHub/Herdr, browser, signed sandbox) remains outer-driver work until that phase runs.
 
 Phase 100 (omp engine wiring) is complete and integrated after Phase 99 (PR #50). Evidence: .planning/phases/100-omp-engine-wiring/100-SUMMARY.md.
 
@@ -163,8 +167,8 @@ Live 77.1 UAT (tests 1–6) is the user's next action, on `main`, using the cano
 
 ## Session
 
-**Last session:** 2026-10-21
-**Stopped at:** Phase 106 local implementation and offline verification. Host-only verification and missing Python tooling/dependencies remain pending; no milestone lifecycle or remote publication was run.
+**Last session:** 2026-11-30
+**Stopped at:** STATE reconciled to main `bcc1da7`; SOTA Hardening Phase 1 in progress (purple-cycle RoE notice clock fix on its branch). Phase 106 host-only verification and missing Python tooling/dependencies remain pending under the program's Dashboard phase; no milestone lifecycle or remote publication was run by this reconciliation.
 **Resume file:** `.planning/phases/106-command-center-polish/106-SUMMARY.md`
 
 ## Operator Next Steps
