@@ -22,7 +22,7 @@
 - ✅ **v18 Operator posture** - Phases 89-95 (shipped 2026-10-14). Seven upgrades accepted when the operator said to continue.
 - ✅ **v19 Installer bindings** - Phase 96 (shipped 2026-10-15). A fresh install binds its own Linear and Notion, treats the existing gateways as optional, and fails setup when `prime-agent` is empty.
 - **v20 Wiring** — Phases 97–103 (in progress 2026-10-21). Staged from the 2026-10-21 read-only wiring audit (`/workspace/omes-bot-wiring-audit/AUDIT.md`): explicit substrate configuration with a safe settings loader, streamable-HTTP/SSE transport and argument/lease/memory contracts, shared memory, solo mode, engine wiring with no time caps, a real local executor, schedulers and dead modules, and Ultrathink integration. Phase 98 implementation was executed on its phase-specific branch; phase 97 remains authoritative for transport, endpoint resolution, source-aware search failures, and integration order.
-- 🔵 **v21 Task Dashboard** — Phase 104 (started 2026-10-21)
+- **v21 Sandbox wiring (task 00030)** — Phase 110+ (in progress 2026-10-21). Finish the omp-sandbox sbx-2 merge follow-ups (tsc clean, all still-applying Greptile #55 comments fixed with regression tests) before sbx-3 engine-backend work starts. Source contract: `/sandbox/home/refs/uplift2.xml` (node n2) and `/sandbox/home/refs/PR55-greptile-comments.md`.
 
 Phase 98 requirements MEM-98-01..MEM-98-10 and four executable plans are in `.planning/phases/98-shared-memory-substrate-hindsight/`. Branch execution and verification are recorded in that phase directory's `SUMMARY.md`.
 
@@ -325,190 +325,98 @@ Acceptance criteria:
 
 Additional safety constraints: exec-job operations remain approval-gated; plugins require exact `OMEGA_PRIME_PLUGINS=1` opt-in and remain off otherwise; `x_tweepy` is removed while urllib X behavior is retained. Preserve approval gates for sends, posts, merges, deploys, and pin-bump mutation. Do not activate live providers or integrations.
 
-## v21 Task Dashboard
+### v21 Sandbox wiring (Phases 110-114) — in progress 2026-10-21
 
-Phase 104 was staged from the 2026-10-21 task-dashboard uplift (operator-approved
-01:51 AEDT); Phase 105 plans its Command Center upgrade. The Phase 104 uplift is
-`.planning/phases/104-task-dashboard/104-UPLIFT.xml`. Locked decisions: the
-dashboard lives in the omes-bot package `omega_prime/dashboard/` on
-`feat/task-dashboard`; the fleet collector is implemented but OFF by default
-(enabled only via a non-secret setting); the omega-job `final_text` first line
-is shown redacted with a 120-character cap; the dashboard runs in a Herdr
-workspace "dashboard" on 127.0.0.1:7421 and the operator starts it. This
-session plans only. U7 covers docs/dashboard.md + scripts/dashboard-start.sh +
-tests; the live box run, the PR and the merge yes are operator steps.
+Task 00030 node n2 (`/sandbox/home/refs/uplift2.xml`): the merge of sbx-0's round-1 fixes into `feat/sbx-2-workspace-mount` is committed (3e7be33) but leaves follow-ups, all inside `omp-sandbox/`. Planning only in this stage; execution is one plan (110-01).
 
-### Phase 104: Task Dashboard
+**Phase 110 goal:** Make the merged sbx-2 tree typecheck clean and fix every Greptile PR #55 inline comment that still applies at 3e7be33 — each with a regression test — while keeping both parents' behavior (sbx-0 guards and sbx-2 mount variant) intact.
 
-**Goal:** A local, read-only view of what Omega Prime is actually working on: a new `omega_prime/dashboard/` package with one collector per live work source on the box, a normaliser joining them into one Task model with redaction at every boundary, a starlette app exposing a GET-only JSON API plus an SSE stream, and one static HTML/CSS/JS page (no build step) with four sections — Active work, PR / Greptile / CI gate, Waiting on Ove, Recently finished — bound to 127.0.0.1 only, plus the `~/.omega-prime/dashboard/tasks.json` writer helper, tests, docs and a start script.
-**Requirements**: TD-01, TD-02, TD-03, TD-04, TD-05, TD-06, TD-07, TD-08
-**Success Criteria:**
-1. (a1/TD-01) `ss -ltn` shows the dashboard only on `127.0.0.1:<port>`; `--host 0.0.0.0` or any non-loopback host exits non-zero with a clear message.
-2. (a2/TD-02) With the box as observed, `/api/snapshot` lists the Herdr pane w2:p1 "swarm-smoke", the live wiring phases p1/p2/p3/p4/p6/p7 with branch and stage, the omp-sandbox e2e run with its two podman containers, and recent omega jobs, each with started and last-activity times.
-3. (a3/TD-03) The PR gate lists open omes-bot PRs with CI and Greptile columns, and later shows `fix/wiring-*` PRs once they open, without a restart.
-4. (a4/TD-04) Writing a sample `tasks.json` via the writer helper makes its tasks, `waiting_on_ove` and `finished` items appear in the page within 5s with no reload.
-5. (a5/TD-05) The seeded-secret test passes: no fake token appears in any response; `rg` over the served HTML/JS finds no innerHTML with data.
-6. (a6/TD-06) Killing herdr, stopping podman, or removing the PAT turns that source amber or red in the health strip while the other sections keep updating.
-7. (a7/TD-07) Every non-GET method returns 405, and the Host-header guard rejects a foreign Host.
-8. (a8/TD-08) ruff, mypy and pytest are green or baseline-only (recorded baseline: `test_desk_wiring`, `test_grokbot_oneclick`, `test_omega_commands` doctor tests, `test_prime_kernel_*`); all new dashboard tests pass. Greptile 5/5 + green CI + the operator's merge yes follow the phase.
+**Requirements:**
+- **W110-01 tsc clean:** `openshell-podman.ts` `#otherSandboxes` calls bare `os(...)` where `this.#os(...)` is meant; two implicit-any lambdas at the same site must be gone. `npx tsc --noEmit` in `omp-sandbox/` exits 0.
+- **W110-02 merge preservation:** `omp-sandbox/package.json`, `src/core/core.ts`, `src/core/providers/tiers.ts` keep sbx-0's guards (single-flight `up`, `validateTiers`, guards suite in `npm test`) and sbx-2's mount variant (`workspace_host_path`, `MOUNT_TIERS`), re-checked against both parents 40338ec and 3ada70b.
+- **W110-03 mounted bwrap sees GSD:** `ensureGsd` (and the same-assumption `gsdCommandsOnHost`) must target `workspaceHostPath` when a workspace is mounted, not the hidden `hostRoot/work` copy.
+- **W110-04 podman uid mapping:** the mount variant must not require host uid 1000; a workspace owned by a non-1000 host user stays writable (map the host user to the policy uid or derive the policy user from the host identity).
+- **W110-05 path_refused reaches callers:** `server.ts` reply mapping carries `PathRefused.code` ("path_refused") instead of collapsing it to "error".
+- **W110-06 probe hygiene:** `vmRoundTrip` must not leave `.agentos-probe.txt` (or any probe artifact) in the mounted host job directory.
+- **W110-07 seed streaming:** `seedFiles` must not hold every seed file's bytes in memory; copy one file at a time.
+- **W110-08 valid dotdot names:** `allowedDir` must accept strictly-inside names like `..job` while still refusing `..` itself, `../` prefixes, and escapes.
 
-**Plans:** 7 plans
+**Success criteria:**
+1. `cd omp-sandbox && npx tsc --noEmit` reports 0 errors.
+2. `cd omp-sandbox && npm test` is all green, including one new regression test per W110-03..W110-08.
+3. W110-02 verified by diffing the three merged paths against 40338ec and 3ada70b: guards and mount variant both present.
+4. No test is weakened, skipped, or deleted to make anything pass; all new tests run under Node's built-in runner with fakes only (no podman, openshell, herdr, or network).
 
-Plans:
-- [x] Plan 104-01 (wave 1): U4 — Task model, joins, redaction wrapper, atomic tasks.json writer + model/redaction tests (tracer) — completed 2026-10-21
-- [x] Plan 104-02 (wave 2, after 104-01): U1 — file collectors (omp_sessions, wiring, sandbox_files, omega_jobs, command_log, tasks_json, agentos) — completed 2026-10-21
-- [x] Plan 104-03 (wave 2, after 104-01): U2 — process collectors (procs, herdr, podman) — completed 2026-10-21
-- [x] Plan 104-04 (wave 2, after 104-01): U3 — GitHub and opt-in fleet collectors — completed 2026-10-21
-- [x] Plan 104-05 (wave 2, after 104-01): U5 — starlette app, GET-only API + SSE, poller, CLI, loopback guard — completed 2026-10-21
-- [x] Plan 104-06 (wave 3, after 104-05): U6 — static four-section UI with health strip and SSE/polling fallback — completed 2026-10-21
-- [x] Plan 104-07 (wave 4, after 104-02, 104-03, 104-04, 104-06): U7 — integration tests, docs/dashboard.md, scripts/dashboard-start.sh (live run and PR are operator steps) — completed 2026-10-21
+- [x] Phase 110: omp-sandbox sbx-2 merge finish (tsc clean + Greptile #55 round 2)
 
-Phase 104 implemented on `feat/task-dashboard` (commits beeae56, d5505cd,
-c20a0ee): dashboard tests green, ruff/mypy/format green, full suite at the
-recorded baseline. The live box run (a1-a7 observation), rebase, push, PR,
-Greptile 5/5 and the merge yes remain operator steps.
+**Phase 111 goal:** Surface every blocked push, approval or plan gate in `waiting_on_ove` the moment it happens (task 00030 node n5; audit C10: a blocked push sat ~10 h with no item). One helper in `omega_prime/dashboard` writes the item through `locked_tasks(path, write=True)` + `_write_locked` with a stable id (repeats update, never duplicate), sets the owning task to `blocked` on raise and back to `working` on clear, and passes `ask`/`blocks` text through the secret redaction. The engine's plan/tier gates (`PlanNotAllowed`, sandbox/tier unavailable) and a push-step hook (blocked push, gh not logged in, unanswered approval) call it; execution is one plan (111-01). This is U2 in node n7's build order (U1 was Phase 110).
 
-### Phase 105: Omega Prime Command Center
+**Requirements:**
+- **W111-01 store primitives:** `omega_prime/dashboard/status_file.py` with `locked_tasks(path, write=False)` (exclusive sidecar lock while `write=True`, yields the parsed tasks.json) and `_write_locked(data, path)` (atomic write-back) implementing the box contract: task states `queued, working, blocked, waiting_on_ove, done, failed`; `waiting_on_ove` items `{id, seq, ask, blocks, since}`; a missing file starts as `{"tasks": [], "waiting_on_ove": []}`.
+- **W111-02 raise/clear helper:** `omega_prime/dashboard/blocks.py` with `raise_block(path, item_id, ask, blocks, task_id)` and `clear_block(path, item_id, task_id)`: upsert by stable `item_id` (one item per id, `seq` allocated once, `since` pinned at first raise), owning task `blocked` on raise / back to `working` on clear (a `done`/`failed` row is not resurrected).
+- **W111-03 redaction:** `ask` and `blocks` pass through `redact_text` (`omega_prime/credentials/redact.py`) before writing; no token-shaped or credentialed-argv text lands in a row.
+- **W111-04 engine failure wiring:** `omp_driver.run`'s failure path (reason `plan_not_allowed` or `sandbox_unavailable` — the Python face of `PlanNotAllowed` and of the sandbox tier's TS `TierUnavailable` gate) raises one block item in the same call that returns the failed `EngineResult` when the caller passed task context; no item for other reasons; without task context, behaviour is byte-identical to today.
+- **W111-05 push-step hook + tests:** a push-step hook (`push_block(path, task_id, reason, detail="")` with reasons `auto_review_blocked`, `gh_not_logged_in`, `approval_unanswered`, cleared via `clear_block`) any caller can call; tests with a temp tasks.json cover: blocked push -> exactly one item in one call, repeat idempotent, `PlanNotAllowed` -> item + task blocked immediately, clear -> item gone and task working, a secret-looking string never lands in the row.
 
-**Goal:** Upgrade the Phase 104 read-only dashboard to a white-and-purple Command Center with persistent numbered tasks, cached organisation repositories and PR checks, and a self-hosted React static app, preserving every PR #47 security guarantee.
-**Depends on:** Phase 104 (unmerged PR #47; branch `feat/command-center` stays stacked).
-**Requirements:** a1, a2, a3, a4, a5, a6, a7
-**Contract:** `.planning/phases/105-command-center/105-UPLIFT.xml`
-**Plans:** 5 execution waves; implementation is complete on `feat/command-center`. Offline tests/build passed with recorded limits; live a2/a3 parity, visual review, signed sandbox receipt and screenshots remain outer-driver evidence.
-**Wave 1**
-- [x] 105-01-PLAN.md — W1: stable task sequence allocation, CLI and snapshot fields — completed and committed.
+**Success criteria:**
+1. A simulated blocked push creates exactly one `waiting_on_ove` item within one call; a repeat updates it (same id, same `seq`, same `since`) instead of duplicating.
+2. An engine run failing with `PlanNotAllowed` writes its item and sets the owning task `blocked` in the same call (no poll delay); the `EngineResult` shape is unchanged.
+3. `clear_block` removes the item and returns the task to `working`.
+4. A secret-looking string passed into `ask`/`blocks`/`detail` never appears verbatim in tasks.json (dashboard redaction check).
+5. No existing test weakened, skipped or deleted; tests use a temp tasks.json and fakes only (no gh, herdr, podman, network, or model calls).
 
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 105-02-PLAN.md — W2 (after W1): cached read-only GitHub organisation repositories, PR checks and reviewed-commit scores — completed and committed.
+- [x] Phase 111: Immediate block surfacing in waiting_on_ove
 
-**Wave 3** *(blocked on Wave 2 completion)*
-- [x] 105-03-PLAN.md — W3 (after W2): React/TypeScript/Vite/Tailwind shell, four views, local fonts, adapted motion, tests and committed build — completed; final frontend payload path uses the published `sources.github.command_center`.
+**Phase 112 goal:** Add the sbx-3 engine backend (task 00030 node n3; audit C4 + C7): a new `omega_prime/engine/sandbox_omp.py` — a small stdio client for the omp-sandbox Anda wrapper (`omp-sandbox-anda client`: newline JSON `{id, tool, args}` -> `{id, ok, result|error, code}` plus `{event: question|fallback|stage_done, stageId}` events; tools `up`, `run_gsd_stage`, `sandbox_status`, `answer_question`, `abort`, `run_check`, `export_commits`, `down`) — selected only by `OMEGA_PRIME_OMP_BACKEND=omp-sandbox` with bwrap kept as the unchanged default, mounting the job worktree only from the allowlisted workspace roots, mapping every result into the existing `EngineResult` contract (sandbox label `omp-sandbox`, model ids, exported commits), and passing stage plus requested plan through `delegate_via_engine`/`ultrathink_engine`. Execution is three file-disjoint plans: 112-01 (`omp-sandbox/` folded-ops test coverage), 112-02 (the backend under `omega_prime/engine/`), 112-03 (`omega_prime/tests/` with a fake Anda wrapper).
 
-**Wave 4** *(blocked on Wave 3 completion)*
-- [x] 105-04-PLAN.md — W4 (after W3): default static app, legacy fallback, MIME/cache/CSP and security regression coverage — completed; setuptools package collection test skipped because setuptools is unavailable.
+**Requirements:**
+- **W112-01 folded-ops coverage (omp-sandbox/):** `npx tsc --noEmit` stays at 0 errors (verified green at 52ce785) and `npm test` gains coverage of the folded standalone ops against the fake omp/fake tier: `seed_repo` (git-bundle seed), `run_check` (CHECK_BINS allowlist + receipt fields), `export_commits` (bundle out plus the `no seeded repo` refusal), `py_deps` staging, and `runStage` stage/plan/model routing (`stageRoute` with a zai primary; message `/{gsdCommand} {MAGIC}\n\n{task}`).
+- **W112-02 backend selection + Anda client:** `omega_prime/engine/sandbox_omp.py` speaks the wrapper stdio protocol and is selected only when `OMEGA_PRIME_OMP_BACKEND=omp-sandbox`; bwrap remains the default and is byte-unchanged when not selected; the job worktree must resolve under the allowlisted workspace roots (`OMP_SANDBOX_WORKSPACE_ROOTS`) with an engine-side pre-check before anything starts, and the wrapper's `path_refused`/tier failures map to `sandbox_unavailable`.
+- **W112-03 stage + requested plan pass-through:** with the backend selected, `run` still routes through `plan_router.select`, so `stage=plan` with Z.ai requested/selected yields `zai/glm-5.3` and `stage=execute` yields `zai/glm-5.3-flash`; `delegate_via_engine` and `ultrathink_engine` accept a `plan` argument threaded through to `run`, and the chosen plan/model reach `run_gsd_stage`.
+- **W112-04 one result contract:** the backend maps `stage_done`/`sandbox_status`/`export_commits` into the existing `EngineResult` (ok, final text from the stage's `lastText`, `stage`, `sandbox: "omp-sandbox"`, plan/provider/model ids, exported commits recorded without changing the dataclass shape); `PlanNotAllowed` and wrapper/tier unavailability surface as today's `plan_not_allowed`/`sandbox_unavailable` reasons so `run()`'s phase-111 wiring raises the one `waiting_on_ove` block; `probe()` reports the backend's readiness honestly.
+- **W112-05 fake-Anda tests:** `omega_prime/tests/` gains a fake Anda wrapper script (no podman, no Rust build, no model calls) and tests for: plan->execute ordering on one job, abort mid-stage, tier unavailable, plan not allowed, results landing back in the job worktree (export applied), no secret in receipts/events, and bwrap behaviour unchanged when the env is unset.
 
-**Wave 5** *(blocked on Wave 4 completion)*
-- [x] 105-05-PLAN.md — W5 (after W4): Command Center documentation, attributions and final offline verification — completed; broad dashboard selection remains blocked by missing `mcp` and `apscheduler` dependencies.
+**Success criteria:**
+1. With `OMEGA_PRIME_OMP_BACKEND=omp-sandbox`, an engine `run` drives a plan stage then an execute stage through the (fake) Anda wrapper on the chosen models, and the returned `EngineResult` reports `sandbox="omp-sandbox"`, the stage, the model ids, and the exported commits (node n3 acceptance).
+2. With the env unset, every existing engine test passes unchanged and `run` still wraps omp in bwrap.
+3. `PlanNotAllowed` and tier/wrapper-unavailable runs return the existing reasons and raise exactly one `waiting_on_ove` item each when task context is present (phase-111 helper, unchanged).
+4. A worktree outside the allowlisted roots is refused before any sandbox starts.
+5. `cd omp-sandbox && npx tsc --noEmit` exits 0 and `npm test` is green including the new folded-ops tests; `python3 -m pytest -q -p no:cacheprovider omega_prime/tests/<new file>` is green; no existing test weakened, skipped or deleted; fakes only (no podman, openshell, herdr, gh, network, or model calls).
 
-Cross-cutting constraints: no product implementation during planning; no runtime Node or external-origin CSP; no network in Python tests; no write actions in the server/UI. Outer driver owns signed sandbox evidence (a6), live GitHub parity (a2/a3), screenshots (a7), export/push/draft PR and Greptile loop. No merge.
+- [x] Phase 112: omp-sandbox engine backend (sbx-3) — completed 2026-10-21 (audit C4 + C7 → PASS; C3 reachable per-run via engine_plan; default ChatGPT-first stage routing unchanged)
 
-### Phase 106: Command Center polish
+**Phase 113 goal:** Make sandbox runs visible and steerable (task 00030 node n4; audit C8 + C9, and C10's question half): routine- and tool-launched engine runs through the sbx-3 backend open one Herdr pane per run (labelled "{task} {stage}", live event stream; tmux fallback when herdr is missing), write one tasks.json row per run through `locked_tasks` + `_write_locked` (state `working` on start, `last_activity_at` on each event, `done`/`failed` with a receipt on finish, `herdr_pane` recorded), and forward GSD follow-up questions to `waiting_on_ove` through the phase-111 helper with the answer piped back via the wrapper's `answer_question` into the same live session. `delegate_task` (`omega_prime/agent/delegate.py`) and the ultrathink_turn routine (`omega_prime/routines/ultrathink_turn.py`) thread task context and the requested plan onto the backend when it is selected; planning only in this stage, execution is three file-disjoint plans (113-01/02/03). This is U4 in node n7's build order (U1 = Phase 110 ✅, U2 = Phase 111 ✅, U3 = Phase 112 ✅).
 
-**Goal:** Fix bounded recent-merges fetching, duplicate default-branch cards and branch Greptile states; add deep-linkable bucket/task views, denser rows, correct Active/Finished/Idle session grouping and a redacted, read-only live Herdr terminal.
-**Depends on:** Phase 105 (`feat/command-center` at `ad3942b`); local work stays on `feat/command-center-polish`.
-**Contract:** `.planning/phases/106-command-center-polish/106-UPLIFT.xml`; approved defaults and the model-bucket addendum are locked in `106-CONTEXT.md`.
-**Plans:** Exactly five plans in two waves. Files are disjoint within each wave; cross-wave extensions are explicitly ordered.
+**Requirements:**
+- **W113-01 Herdr pane launcher:** a new `omega_prime/dashboard/herdr_launch.py` runs `herdr workspace create --cwd DIR --label LABEL --no-focus` then `herdr pane run PANE CMD` (CMD streams the run's events), parses the pane id from stdout, and falls back to the engine's tmux pattern when herdr is missing or fails; a missing pane never fails the run. No `omega_prime/dashboard/herdr_launch.py` exists today, so this stage creates it with that CLI contract.
+- **W113-02 tasks.json row per run:** a new `omega_prime/dashboard/run_rows.py` writes the run's row through `locked_tasks(path, write=True)` + `_write_locked`: row created/moved to `working` with `herdr_pane` on start, `last_activity_at` stamped on each event, terminal `done`/`failed` with a redacted receipt (job id, stage id, ok, export summary) on finish; unknown fields on other rows pass through untouched.
+- **W113-03 question round-trip:** a `question` wrapper event raises exactly one `waiting_on_ove` item through the phase-111 helper (stable id per question, ask redacted, owning row blocked); the run then polls the store, and when the item carries an answer pipes it back with the wrapper's `answer_question` (`stage_id` + `request_id`) into the same live session and clears the item.
+- **W113-04 product-caller routing:** `delegate_task` reads the parent's task context and requested plan attributes and `execute_ultrathink` reads them from its env, both threaded through `delegate_via_engine`/`ultrathink_engine` into `run(tasks_path=…, task_id=…, plan=…)`; the backend wires those into the pane label, the row and the question items; bwrap default behaviour and entry-point defaults are unchanged.
+- **W113-05 fake-visible tests:** the fake Anda wrapper's question behavior waits for `answer_question` (with `requestId`) before `stage_done`, and tests with a temp tasks.json and a fake herdr runner cover: row created working → done/failed with `last_activity_at` advancing, pane opened with the "{task} {stage}" label and recorded on the row, question → one item → answered → `answer_question` called with the right ids → item cleared → run completes, tmux fallback when the fake herdr is absent, no secret-shaped value in rows/receipts, and the phase-112 question-event pin flipped to the n4 contract (stronger assertions, documented cutover).
 
-**Wave 1**
-- [x] 106-01-PLAN.md — bounded recent-merges fetch and honest oversize degradation; terminal task/idle session model fixes and regression tests.
-- [x] 106-02-PLAN.md — backend-first CI/CD branch de-duplication with live-shaped Vitest fixtures; no generated assets.
-- [x] 106-04-PLAN.md — hash routes, bucket/task detail views, density and Idle sessions UI; sole wave-1 `static/cc` rebuild after 106-02.
+**Success criteria:**
+1. A routine-launched sandbox run shows a Herdr pane and a tasks.json row that moves `working` → `done`/`failed` within one poll of each event (node n4 acceptance).
+2. A GSD question appears in `waiting_on_ove` and its answer resumes the run through `answer_question` into the same live session; the item clears on answer.
+3. When herdr is missing, tmux and the tasks.json row still show progress; a pane failure never fails the run itself.
+4. With `OMEGA_PRIME_OMP_BACKEND` unset, every existing engine test passes unchanged (bwrap default untouched); `delegate_task`/`ultrathink_turn` defaults are unchanged without task context.
+5. `python3 -m pytest -q -p no:cacheprovider omega_prime/tests/<files>` green with a temp tasks.json, a fake herdr runner and the fake Anda wrapper only (no herdr, podman, gh, network, or model calls); no existing test weakened, skipped or deleted — the one phase-112 pin that asserted the n4 boundary is updated to assert the n4 contract instead.
 
-**Wave 2**
-- [x] 106-03-PLAN.md — after 106-01/02: merged-PR Greptile enrichment and explicit card wording.
-- [x] 106-05-PLAN.md — after 106-04: validated task/pane mapping and bounded read-only terminal SSE; sole wave-2 `static/cc` rebuild after 106-03.
+- [x] Phase 113: Sandbox runs visible in Herdr and tasks.json
 
-Local implementation and offline verification are recorded in `106-SUMMARY.md`. Live GitHub/Herdr checks, five screenshots on isolated `127.0.0.1:7441`, signed sandbox evidence, and the real-terminal check remain outer-driver work. Local commits only; no push, merge, or deploy. AC9 remains pending.
+**Phase 114 goal:** Prove the whole wiring end-to-end (task 00030 node n7 / `U5`; audit re-run C1..C13): a hermetic e2e test (`omega_prime/tests/test_sandbox_e2e.py`) drives Omega Prime's own loop — the `ultrathink_turn` routine (or the delegate path) — through the sbx-3 backend with a fake Anda wrapper and a fake omp: it starts a throwaway GSD project in a temp allowlisted workspace, plans on `zai/glm-5.3`, builds on `zai/glm-5.3-flash`, exports the commits back into the job worktree, finishes its tasks.json row `done` and records a herdr pane id; a forced `PlanNotAllowed` (Z.ai not allowlisted) shows in `waiting_on_ove` immediately with the owning row `blocked`. A separate opt-in marker/env runs the same harness against the real `omp-sandbox-anda` binary on the host. `docs/omp-sandbox-engine.md` documents how to select the backend, the env names (never values) and the visibility contract; `.planning/phases/114-sbx5-e2e/114-AUDIT-RERUN.md` re-runs audit C1..C13 expecting every FAIL to flip PASS except the push path (C13) until Ove unblocks it.
 
-### Phase 115: Herdr live terminals + websocket Command Center (task 00035)
+**Requirements:**
+- **W114-01 hermetic e2e happy path:** `omega_prime/tests/test_sandbox_e2e.py` (new file; imports the established fixtures from `test_engine.py`/`test_engine_omp_sandbox.py` without editing them) drives `execute_ultrathink(env)` (or `delegate_task` — the plan pins which and why) through two consecutive stages — `plan` then `execute` — against the fake Anda wrapper in a temp workspace that is a seeded git repo (the throwaway GSD project); the fake stage work creates GSD-shaped project files and commits them, so the test asserts: the wrapper receipts show `run_gsd_stage` with model `zai/glm-5.3` (plan stage) and `zai/glm-5.3-flash` (execute stage); the exported commits land back in the job worktree (`git log` grows, the created files are present); the run's tasks.json row finishes `done` with a receipt; the row records the `herdr_pane` id the fake herdr printed; the engine results report `sandbox="omp-sandbox"` with the per-stage model ids. No herdr, podman, gh, openshell, network or model calls.
+- **W114-02 forced block e2e:** in the same file, with Z.ai not allowlisted (`OMEGA_PRIME_OMP_ALLOW_ZAI` absent from the run env), the same routine path returns `plan_not_allowed` and exactly one `waiting_on_ove` item exists in the temp store when the call returns (immediate, no poll delay), the owning row `blocked`; the item's `ask`/`blocks` text passes the dashboard redaction check and carries no env value.
+- **W114-03 real-binary opt-in:** a marker/env (exact name pinned by the plan) un-skips a test that runs the same harness against the real `omp-sandbox-anda` binary on the host (binary via the existing `OMEGA_PRIME_OMP_SANDBOX_ANDA` override or PATH); without the marker the test skips with a reason naming the marker; the opt-in path never prints consent/API env values (presence/truthiness only). Host-only — it must never run in this sandbox.
+- **W114-04 engine docs page:** `docs/omp-sandbox-engine.md` (new) documents how to select the omp-sandbox backend (`OMEGA_PRIME_OMP_BACKEND=omp-sandbox`, bwrap default unchanged), every env name the backend and visibility wiring read (names and semantics only — never values), the stage→model routing for requested Z.ai, the workspace allowlist, the result/export contract, and the visibility contract (pane label, row lifecycle, question round-trip, waiting_on_ove blocks); it joins `docs/SUMMARY.md` and passes `test_docs.py`/`test_public_repo.py` (top-level heading, resolving links, SUMMARY parity, fenced commands naming real modules).
+- **W114-05 audit re-run table:** `.planning/phases/114-sbx5-e2e/114-AUDIT-RERUN.md` (new) lists audit C1..C13 with one runnable command per criterion and the expected result after this phase — PASS everywhere the phases 110-113 work landed it, except the C13 push path (stays blocked until Ove unblocks gh/push) — plus where each criterion's live proof lives (this phase's e2e test vs the phase 110-113 suites vs host-only evidence); the read-only refs under `/sandbox/home/refs/` stay untouched.
 
-**Goal:** Interactive per-task Herdr terminal (xterm.js over a token-gated loopback websocket, read-only switch), live /ws/events deltas replacing polling with backoff + SSE fallback, and tasks.json kept current through heartbeats, a stale detector and a reconciler.
-**Depends on:** Phase 106 + herdr_launch (#59, 4016ef8). Branch `feat/herdr-ws`.
-**Contract:** `.planning/phases/115-herdr-live-terminals/115-UPLIFT.xml`; tracking in `115-TRACKING.md`.
-**Plans:** Four plans in two waves. Files are disjoint within each wave; cross-wave extensions to `app.py`/`poller.py`/`__main__.py` are ordered by dependency.
+**Success criteria:**
+1. `python3 -m pytest -q -p no:cacheprovider omega_prime/tests/test_sandbox_e2e.py` is green hermetically: one command from Omega Prime's own routine loop drives plan on `zai/glm-5.3` then execute on `zai/glm-5.3-flash` through the backend, the exported commits land in the job worktree, and the run is visible throughout (row `working`→`done`, `herdr_pane` recorded) — node n7 acceptance, AC3 + AC4 shape.
+2. A forced `PlanNotAllowed` run produces exactly one `waiting_on_ove` item in the same call with the owning row `blocked` (AC5 shape at the routine level); no poll delay.
+3. Without the opt-in marker the real-binary test skips with a reason naming the marker; with the marker set on the host it drives the real wrapper; no consent/API env value is printed, logged or committed anywhere.
+4. `docs/omp-sandbox-engine.md` passes the docs suites and documents backend selection, env names without values, and the visibility contract; `docs/SUMMARY.md` links it exactly once.
+5. `114-AUDIT-RERUN.md` covers C1..C13 with runnable commands and expected results (all PASS except C13); `python3 -m pytest -q -p no:cacheprovider omega_prime/tests/test_docs.py omega_prime/tests/test_public_repo.py` stays green; no existing test weakened, skipped or deleted.
 
-**Wave 1**
-- [x] 115-01-PLAN.md — heartbeats, stale detector, reconciler CLI: status_file liveness fields, `stale.py`, poller-applied `stale` inside task rows, dry-run-by-default `reconcile.py`.
-- [x] 115-02-PLAN.md — token-gated `/ws/tasks/{id}/terminal` websocket: `terminal_ws.py` ANSI-preserving redaction, `/api/session` token, `/ws/` guard admission, `--terminal-readonly`.
-
-**Wave 2**
-- [x] 115-03-PLAN.md — after 115-01: `/ws/events` typed deltas with heartbeat and 16-connection cap (`events.py`), poller `nudge` + tasks.json stat watcher, `__main__` wiring.
-- [x] 115-04-PLAN.md — after 115-02/03: `/ws/events` tier in useDashboard with jittered backoff and SSE fallback, interactive xterm TerminalPanel, STALE badges, sole `static/cc` rebuild.
-
-Local implementation and offline verification are recorded in `115-SUMMARY.md` (ACs a1–a7 mapped to evidence). Live-Herdr checks and the 7421 server swap remain outer-driver work. Local commits only; no push, merge, or deploy.
-
-### v21 Event Stream (Phases 104–108) — in progress 2026-10-23
-
-> Note (00046 rebase, 2026-10-23): the v21 Event Stream phase numbers 104–108 overlap the v21 Task Dashboard / Command Center phase numbers above; phase directories are disambiguated by slug (`104-event-stream-broker-decision-and-railway-spec`, `105-event-stream-core-library`, …).
-
-Source: Ove's `/gsd-autonomous` prompt (00046), 2026-10-23 AEDT. Standing rule: Omega Prime may not create timer/schedule routines; everything is event-triggered (deadlines are delayed events). Decision and spec: `phases/104-event-stream-broker-decision-and-railway-spec/{CONTEXT,DESIGN,RESEARCH,UPLIFT}.md`.
-
-- [x] Phase 104: Event stream broker decision + Railway deploy spec
-- [x] Phase 105: Event stream core library (Python + TypeScript)
-- [ ] Phase 106: Box hub + VPS leaf live feed
-- [ ] Phase 107: ADLC taxonomy wiring + timer retirement
-- [ ] Phase 108: Event stream ops + verification
-
-### Phase 104: Event stream broker decision + Railway deploy spec
-
-**Goal:** Decide the broker (Pulsar vs NATS vs other) with verified SDK/Railway evidence and write the enterprise-grade spec: topology, CloudEvents contract, tenancy/topics/schemas, delivery semantics, security, FMEA, test strategy, Railway deploy spec.
-
-**Requirements:** ES-104-01 decision with evidence; ES-104-02 DESIGN.md complete; ES-104-03 topology-as-code draft (`topology.yaml` shape); ES-104-04 HITL list with defaults.
-
-**Success criteria:** CONTEXT.md records the decision and auto-accepted answers; DESIGN.md covers §1–§18; RESEARCH.md verifies every pasted claim.
-
-### Phase 105: Event stream core library (Python + TypeScript)
-
-**Depends on:** Phase 104
-
-**Goal:** `omega_prime/eventstream/` (envelope, taxonomy, schemas, ports, memory + Pulsar adapters, SQLite outbox with broker dedup, consumer runtime with Key_Shared/Failover/Exclusive/Reader, retry topics + DLQ, idempotency ledger, reconnect/backoff/circuit, graceful shutdown, admin REST reconcile, CLI) and `packages/eventstream-ts/` with the same semantics; Pulsar Functions scaffold.
-
-**Success criteria:** Integration tests against pinned `apachepulsar/pulsar:5.0.0` prove no loss across broker restart, dedup of resends, per-key ordering, delayed delivery, retry→DLQ, schema-compat rejection and ACL denial; ruff/format/mypy --strict/pytest/vitest/polyglot-check green.
-
-### Phase 106: Box hub + VPS leaf live feed
-
-**Depends on:** Phase 105
-
-**Goal:** Pulsar standalone on the box (podman, loopback, JWT, persistent volume, topology applied) and the VPS leaf publisher (systemd unit, outbox, box-initiated reverse SSH tunnel) emitting auth/login, job, CI and Hindsight events as a live feed.
-
-**Success criteria:** VPS events reach the box hub within seconds; a tunnel outage loses nothing (outbox drains on reconnect); all sources are push streams (no polling).
-
-### Phase 107: ADLC taxonomy wiring + timer retirement
-
-**Depends on:** Phase 105 (106 for VPS-sourced types)
-
-**Goal:** Wire 00043's handlers and listeners L1–L23 onto the bus; express deadlines as delayed events; retire every timer routine (`omega_prime/cron`, routine schedules, heartbeats, collector loops); Command Center bridge via Reader → `poller.nudge`.
-
-**Success criteria:** Every former timer is event-triggered, on-demand, or removed; Command Center updates from events; gate/blocked/review flows pass end-to-end against the hub.
-
-### Phase 108: Event stream ops + verification
-
-**Depends on:** Phases 106, 107
-
-**Goal:** OTel metrics/traces, structured logs, `/healthz` + `/readyz`, `omega eventstream {status,tail,replay,dlq}`, chaos tests, no-timer CI gate, Railway Dockerfile + cutover runbook + tiered storage config.
-
-**Success criteria:** Chaos suite shows zero loss and zero duplicate effects; no-timer gate in CI; runbook reviewed; Railway artefacts ready for cutover.
-
-## v23 CI Runner Fleet (task 00050)
-
-Autoscaling ephemeral GitHub Actions runners on the serverless Railway "Ubuntu Desktop" (Linux Containers project), driven only by `workflow_job` webhook events (timer ban). Spec: `phases/120-ci-runner-fleet/DESIGN.md`. Tracking: SPE-19875. Branch `gsd/00050-ci-runners`. Paid Railway cutover and VPS install are held for the operator.
-
-### Phase 120: CI runner fleet
-
-**Goal:** webhook → pure scaler → GitHub App JIT config → ephemeral runner on the Desktop runner-agent; Railway Serverless sleep as teardown; `omega.ci.runner.*` events; per-repo configuration guide.
-**Depends on:** none (00046 EventBus is an optional adapter).
-
-Plans:
-- [ ] 120-01-PLAN.md — core: settings, webhook verify/dedupe, WorkflowJob, pure Scaler, delayed-event + publisher ports.
-- [ ] 120-02-PLAN.md — after 120-01: GitHub App/PAT JIT client, Desktop wake client, controller, ASGI app, CLI.
-- [ ] 120-03-PLAN.md — after 120-02: runner-agent + supervisor + Desktop image overlay (not deployed).
-- [ ] 120-04-PLAN.md — after 120-03: docs, per-repo guide, VPS templates, cutover runbook, cost.
-
-### Phase 121: CI runner swarm (serverless multi-agent pool, 00064)
-
-**Goal:** one controller schedules across N serverless Railway Desktop runner agents (target 3 × 8 = 24 slots). It places runners on the least-loaded agent, wakes a sleeping agent with `GET /healthz` before placing on it, fails over (429 means full, a definitive failure means unhealthy with a cooldown), and reconciles ghosts per agent. There is no idle polling, so every agent scales to zero. It stays backward compatible with one agent. Tracking: Notion Agent Task Graph (Linear blocked by the workspace's free issue limit). Branch `gsd/00064-runner-swarm`. Creating the Railway services and domains, setting up DNS and changing the live controller env are held for Ove (spend go).
-**Depends on:** Phase 120.
-
-Plans:
-- [x] 121-01-PLAN.md — settings (agents 1..5), DesktopClient.wake, pool.DesktopPool, controller/app wiring, tests, docs and cost.
-
-### Phase 122: Omega-Prime main green on the omega-ci pool (00065)
-
-**Goal:** every workflow on main is green on `[self-hosted, linux, x64, omega-ci]`, with each failure fixed at its root cause and no test weakened. Tracking: Notion Agent Task Graph (Linear is blocked by the free issue limit). Context and root causes: `phases/122-main-green/CONTEXT.md`.
-**Depends on:** Phase 121.
-
-Plans:
-- [x] 122-01-PLAN.md — CI venv in every pip job, GITHUB_REF purpose, readiness tmp tests (PR #100).
-- [x] 122-02-PLAN.md — redteam pin 1a1a4b0 for the npm audit highs (PR #101).
-- [x] 122-03-PLAN.md — runner agent budgeted drain (PR #102).
-- [ ] 122-04 — container-capable pool member for grokbot-image and eventstream-it (held for Ove: spend/security).
+- [x] Phase 114: Sandbox steering end-to-end (sbx-5) — completed 2026-10-21 (audit re-run PASS at every proof site except C13 push, blocked on Ove; hermetic e2e: the ultrathink routine drives plan zai/glm-5.3 then execute zai/glm-5.3-flash through the backend, exports land, rows/panes done, forced plan gate raises one immediate waiting_on_ove item; omp-sandbox tsc 0 errors, npm test 27/27)
