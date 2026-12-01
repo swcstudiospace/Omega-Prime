@@ -4,16 +4,16 @@ milestone: v21
 milestone_name: Task Dashboard
 current_phase: 106
 current_phase_name: Command Center polish
-status: v21 Task Dashboard milestone audit written; completion and cleanup pending the operator's accepted-gap decision on host-only evidence gaps (b)-(e). Phases 104-106 implemented and merged (PR #58); broad dashboard collection closed in hosted CI (PR #122). STATE reconciled 2026-11-30: the Muse-layer program is complete, PR #121 merged the GitHub-hosted CI retarget (main bcc1da7), and the SOTA Hardening program is running.
-stopped_at: v21 milestone audit written; completion pending the operator's accepted-gap decision. Host-only evidence (b)-(e) remains pending a host session.
-last_updated: "2026-11-29T20:22:54Z"
+status: v21 Task Dashboard milestone COMPLETE (override closeout, operator-approved 2026-12-01; host-only evidence gaps (b)-(e) accepted as documented gaps, see milestones/v21-MILESTONE-AUDIT.md). Phases 104-106 implemented and merged (PR #58); broad dashboard collection closed in hosted CI (PR #122). STATE reconciled 2026-11-30: the Muse-layer program is complete, PR #121 merged the GitHub-hosted CI retarget (main bcc1da7), and the SOTA Hardening program is running.
+stopped_at: v21 Task Dashboard milestone complete. The SOTA Hardening program continues with the v21 Event Stream track (phases 106-108), stopping before the paid Railway cutover.
+last_updated: "2026-12-01T04:32:00Z"
 state_head: bcc1da7a2eb941e984650d02c8520c372d846606
 progress:
   total_phases: 3
-  completed_phases: 1
+  completed_phases: 3
   total_plans: 22
-  completed_plans: 17
-  percent: 0
+  completed_plans: 22
+  percent: 100
 last_activity: 2026-11-30
 current_plan: 05
 last_activity_desc: Phase 106 plans 01–05 implemented; frontend install/full tests/build, focused dashboard tests and docs/public-repo tests passed. Broad dashboard collection is blocked by missing mcp/apscheduler; host GitHub/Herdr/browser/signed-sandbox evidence remains outer-driver work. Since then: the Omega-Prime Muse-layer program completed (connector routing + leverage-pass convention live), PR #121 retargeted all workflows to GitHub-hosted runners and merged (main bcc1da7), and the SOTA Hardening program started — Phase 1 fixes the purple-cycle RoE expiry-notice clock and reconciles this file.
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-10-12)
 
 **v20 Wiring (on main):** Phase 97 local implementation is executed with verification deferred on authoritative upstream MCP contract evidence; Phase 98 shared memory merged (PR #51); Phase 99 solo mode integrated (PR #48).
 
-**Current focus:** v21 Task Dashboard (Phases 104–106) closeout. All three phases are implemented and merged; the polish branch landed via PR #58 (merged 2026-10-22). The milestone audit is written (`.planning/milestones/v21-MILESTONE-AUDIT.md`); completion and cleanup are pending the operator's accepted-gap decision on the host-only evidence items. Next in the SOTA Hardening program after this closeout: the v21 Event Stream track (phases 106–108), stopping before the paid Railway cutover. v20 Phase 97 remains separately deferred pending upstream MCP contract evidence; Phase 77.1 UAT remains user-owned.
+**Current focus:** v21 Task Dashboard is complete (override closeout, operator-approved 2026-12-01; audit at `.planning/milestones/v21-MILESTONE-AUDIT.md`, host-only evidence gaps (b)-(e) accepted as documented gaps). Current work is the SOTA Hardening program's next track: the v21 Event Stream phases 106–108, stopping before the paid Railway cutover. v20 Phase 97 remains separately deferred pending upstream MCP contract evidence; Phase 77.1 UAT remains user-owned.
 
 **Post-2026-10-21 (STATE reconciled 2026-11-30):** The Omega-Prime Muse-layer program is complete: the tool host is reachable from Muse through the omega connector with a reviewed read/check allowlist, the AGENTS.md routing table and the leverage-pass convention govern delegated work, and the tracking gateway materializes phases as tracker issues mirrored in Notion. PR #121 merged the retarget of all 23 CI jobs across the 10 workflow files from the retired self-hosted runner pool to GitHub-hosted runners (main `bcc1da7`); the all-green rule applies to new PRs there, with one documented exception granted at merge time for two pre-existing purple-cycle test failures. The SOTA Hardening program is now running the outstanding milestones in order: Phase 1 (the purple-cycle RoE expiry-notice clock fix — expiry notices in `findings_sync.tick` were classified on the wall clock instead of the tick's authoritative `now`, so a valid grant could also fire an "expired" notice POST — plus this STATE reconciliation), then landing Dashboard 105/106 from `feat/command-center-polish` with its acceptance gates and milestone audit, then Event Stream 106–108, stopping before the paid Railway cutover.
 

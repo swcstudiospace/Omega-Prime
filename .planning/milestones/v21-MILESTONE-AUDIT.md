@@ -38,7 +38,7 @@ STATE.md recorded phases 105 and 106 as local-only work. That record was stale, 
 
 (e) **Real-terminal verification - open.** Host-only evidence.
 
-Gaps (b)-(e) all need a host session with the operator's approved nonsecret fixture, as 106-VALIDATION.md specifies. None of them can be produced from this environment, and none is waived by this audit.
+Gaps (b)-(e) all need a host session with the operator's approved nonsecret fixture, as 106-VALIDATION.md specifies. None of them can be produced from this environment; they were accepted by the operator at closeout (below), not waived by this audit.
 
 ## Frontend gates
 
@@ -50,8 +50,10 @@ Closed locally: `npm ci` exit 0; Vitest 25 files, 126 passed, 1 skipped; product
 
 Ruff and mypy on the dashboard tree are clean (exit 0). polyglot-check is not installed on this machine and was not run.
 
-## Recommendation
+## Closeout
 
-Milestone completion and cleanup proceed only on the operator's decision: close v21 with gaps (b)-(e) as documented accepted gaps - the v15 override_closeout precedent, which closed with GROK-03 accepted - or hold the milestone open until a host session produces the four evidence items. This audit does not mark the milestone complete.
+Closeout type: override_closeout (operator-approved 2026-12-01). The operator closed v21 Task Dashboard with gaps (b)-(e) recorded above as documented accepted gaps — the v15 precedent, which closed with GROK-03 as its one accepted gap. The four items stay on record as host-only evidence owed by a future host session; accepting them here is a scope decision, not a claim that the evidence exists.
 
-**Cleanup:** none run. Phase directories stay under .planning/phases until the completion decision.
+**Milestone status: v21 Task Dashboard is complete.** Phases 104-106 are implemented and merged, the producible acceptance gates are closed with evidence, and the unproducible ones are accepted gaps.
+
+**Cleanup:** phase directories stay under .planning/phases, matching the v17 and v19 closeouts. No archive move was run.
