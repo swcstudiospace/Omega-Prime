@@ -1,0 +1,52 @@
+# omega-eventstream tunnel (box-initiated reverse SSH tunnel to the VPS leaf).
+#
+# Semantics per DESIGN section 10 as amended by the operator decision in
+# .planning/phases/106-event-stream-hub-and-leaf/106-CONTEXT.md: the box
+# initiates, the hub stays loopback-only, the leaf dials nothing. The SSH
+# transport is the operator's existing Tailscale SSH configuration; the
+# destination is an ssh_config alias supplied by the env file below, so this
+# unit contains no host address, user, key path or other site identifier.
+#
+# Two forwards, both bound to VPS loopback only:
+#   * the leaf's configured endpoint (its service URL port) -> hub TLS port
+#   * the hub's advertised TLS port itself -> hub TLS port. Broker lookup
+#     redirects clients to the advertised address; this second forward makes
+#     that redirect land on the hub from the VPS side instead of on a dead
+#     local port.
+#
+# Liveness is SSH transport keepalives (ServerAlive*), not an application
+# probe loop; ExitOnForwardFailure makes a failed forward fail the unit
+# instead of degrading silently. Event-driven service, not a timer.
+
+[Unit]
+Description=omega-eventstream tunnel (box-initiated ssh -R to the VPS leaf)
+After=network-online.target omega-eventstream-hub.service
+Wants=network-online.target
+Requires=omega-eventstream-hub.service
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/omega-eventstream/tunnel.env
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 127.0.0.1:16650:127.0.0.1:6651 -R 127.0.0.1:6651:127.0.0.1:6651 ${OMEGA_EVENTSTREAM_TUNNEL_TARGET}
+Restart=always
+RestartSec=5s
+UMask=0077
+
+# Least privilege.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target

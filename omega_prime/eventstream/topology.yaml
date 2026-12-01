@@ -3,9 +3,9 @@ kind: Topology
 metadata:
   name: omega-eventstream
   version: 1
-  stage: 1
+  stage: 2
   provisioning: false
-  description: Declarative desired state only; no broker connection or provisioning occurs in phase 105-02.
+  description: Stage 2 desired state for the persistent box hub and VPS leaf; this file provisions nothing by itself — omega eventstream apply reconciles it against the hub.
   source: .planning/phases/104-event-stream-broker-decision-and-railway-spec/DESIGN.md
   brokerImage: apachepulsar/pulsar:5.0.0@sha256:7222f3199a0b2418abde9ce0906862598415b19b494ae185db189938cfc43fd3
   rollbackImage: apachepulsar/pulsar:4.0.14@sha256:d404b4db9b809cd4e8b65fc2120a97dbc024c222fc2d53041d900c7d5a5f1f2d

@@ -1,0 +1,49 @@
+# omega-eventstream hub (Apache Pulsar standalone, Stage 2 box hub).
+#
+# The broker serves TLS only, per deploy/pulsar/standalone.conf as layered
+# over the pinned image's stock configuration (see deploy/eventstream/README.md
+# for the layering step): TLS service and TLS admin listeners inside the
+# container, published on this host's loopback only. Nothing about the hub is
+# reachable off loopback; the VPS leaf reaches it through the tunnel unit.
+#
+# Before installing:
+#   * generate the runtime configuration directory and the secrets directory
+#     by following deploy/eventstream/README.md (keypair, tokens, TLS CA,
+#     layered configs) — secret VALUES never appear in this unit, only the
+#     directory paths from the env file are mounted.
+#   * create the env file named below (outside the repo) from
+#     deploy/eventstream/hub.env.example with host-local paths filled in.
+#
+# Event-driven service, not a timer: there is no .timer unit and no schedule.
+# The image digest below must match metadata.brokerImage in
+# omega_prime/eventstream/topology.yaml; test_hub_deploy.py enforces it.
+
+[Unit]
+Description=omega-eventstream hub (Pulsar standalone, loopback TLS, JWT)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/omega-eventstream/hub.env
+ExecStartPre=/usr/bin/podman rm --force --ignore omega-eventstream-hub
+ExecStart=/usr/bin/podman run --rm --name omega-eventstream-hub --publish 127.0.0.1:6651:6651 --publish 127.0.0.1:8443:8443 --volume ${OMEGA_EVENTSTREAM_DATA_DIR}:/pulsar/data --volume ${OMEGA_EVENTSTREAM_CONF_DIR}:/pulsar/conf --volume ${OMEGA_EVENTSTREAM_SECRETS_DIR}:/run/secrets/omega-pulsar:ro docker.io/apachepulsar/pulsar:5.0.0@sha256:7222f3199a0b2418abde9ce0906862598415b19b494ae185db189938cfc43fd3 bin/pulsar standalone --config /pulsar/conf/standalone.conf
+ExecStop=/usr/bin/podman stop --time 30 omega-eventstream-hub
+Restart=on-failure
+RestartSec=10s
+UMask=0077
+
+# Least privilege.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target
