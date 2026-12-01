@@ -120,6 +120,48 @@ async def _tail(topic: str, config: EventStreamConfig) -> None:
             await bus.close()
 
 
+def _leaf(outbox_arg: str | None, config: EventStreamConfig) -> int:
+    from omega_prime.eventstream.leaf.daemon import (
+        resolve_outbox_path,
+        resolve_producer_name,
+        run_leaf,
+    )
+
+    return run_leaf(
+        config,
+        resolve_outbox_path(outbox_arg),
+        producer_name=resolve_producer_name(),
+    )
+
+
+def _wrap(
+    command: list[str],
+    outbox_arg: str | None,
+    job_id: str | None,
+    config: EventStreamConfig,
+) -> int:
+    from omega_prime.eventstream.leaf.daemon import (
+        resolve_outbox_path,
+        resolve_producer_name,
+    )
+    from omega_prime.eventstream.leaf.wrapper import run_wrapped_job
+    from omega_prime.eventstream.outbox import SQLiteOutbox
+
+    argv = list(command)
+    if argv and argv[0] == "--":
+        argv = argv[1:]
+    if not argv:
+        raise ValueError("wrap requires a command after --")
+    outbox_path = resolve_outbox_path(outbox_arg)
+    outbox_path.parent.mkdir(parents=True, exist_ok=True)
+    outbox = SQLiteOutbox(
+        outbox_path,
+        producer_name=resolve_producer_name(),
+        config=config,
+    )
+    return run_wrapped_job(argv, outbox=outbox, job_id=job_id)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     raw_argv = tuple(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(prog="omega eventstream")
@@ -129,9 +171,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser("status", help="Read eventstream topology status")
     tail = commands.add_parser("tail", help="Read events from an explicit topic")
     tail.add_argument("topic")
+    leaf = commands.add_parser("leaf", help="Run the VPS leaf publisher daemon")
+    leaf.add_argument("--outbox", help="Leaf outbox database path")
+    wrap = commands.add_parser(
+        "wrap", help="Run a command and emit its omega.job.* lifecycle events"
+    )
+    wrap.add_argument("--outbox", help="Leaf outbox database path")
+    wrap.add_argument("--job-id", help="Job id to key the lifecycle events by")
+    wrap.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(raw_argv)
     try:
-        config = EventStreamConfig.from_env(argv=raw_argv)
+        # The wrapped command's own arguments are not operator arguments:
+        # they must never be scanned as credential flags.
+        config = EventStreamConfig.from_env(
+            argv=() if args.operation == "wrap" else raw_argv
+        )
+        if args.operation == "leaf":
+            return _leaf(args.outbox, config)
+        if args.operation == "wrap":
+            return _wrap(args.command, args.outbox, args.job_id, config)
         if args.operation == "tail":
             if not args.topic.startswith("persistent://omega/"):
                 raise ValueError("tail topic must be a persistent omega topic")
