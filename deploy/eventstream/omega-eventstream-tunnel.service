@@ -26,7 +26,7 @@ Requires=omega-eventstream-hub.service
 
 [Service]
 Type=simple
-EnvironmentFile=%h/.config/omega-eventstream/tunnel.env
+EnvironmentFile=/etc/omega-eventstream/tunnel.env
 ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 127.0.0.1:16650:127.0.0.1:6651 -R 127.0.0.1:6651:127.0.0.1:6651 ${OMEGA_EVENTSTREAM_TUNNEL_TARGET}
 Restart=always
 RestartSec=5s
