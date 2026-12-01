@@ -31,9 +31,7 @@ from typing import Any
 
 import yaml
 
-_TOPOLOGY = (
-    Path(__file__).resolve().parents[1] / "eventstream" / "topology.yaml"
-)
+_TOPOLOGY = Path(__file__).resolve().parents[1] / "eventstream" / "topology.yaml"
 DEFAULT_TTL_SECONDS = 31_536_000  # 365 days
 MAX_TTL_SECONDS = 31_622_400  # 366 days; the documented rotation ceiling
 

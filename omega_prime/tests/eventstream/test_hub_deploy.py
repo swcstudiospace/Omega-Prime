@@ -24,7 +24,9 @@ _ENV_EXAMPLE = _DEPLOY / "hub.env.example"
 _TOPOLOGY = _REPO_ROOT / "omega_prime" / "eventstream" / "topology.yaml"
 
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
-_JWT_SHAPE = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
+_JWT_SHAPE = re.compile(
+    r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"
+)
 _PEM_SHAPE = re.compile(r"-----BEGIN [A-Z ]+-----")
 _PUBLISH = re.compile(r"--publish\s+(\S+)")
 

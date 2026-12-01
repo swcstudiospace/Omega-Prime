@@ -14,9 +14,7 @@ from typing import Any
 
 import pytest
 
-_HELPER = (
-    Path(__file__).resolve().parents[2] / "scripts" / "eventstream_tokens.py"
-)
+_HELPER = Path(__file__).resolve().parents[2] / "scripts" / "eventstream_tokens.py"
 
 EXPECTED_ROLES = {
     "omega-admin",
