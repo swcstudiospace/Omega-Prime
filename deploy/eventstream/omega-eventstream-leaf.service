@@ -54,11 +54,11 @@ ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
 ProtectProc=invisible
-ProcSubset=pid
-# AF_NETLINK is required: sd-journal's follow notifications ride it, and
-# without it journalctl -f starts cleanly but silently never delivers a
-# record (found live in plan 106-02; the journald source depends on it).
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+# No ProcSubset=pid: it hides /proc/sys/kernel/random/boot_id, and
+# journalctl cannot start without the boot id ("Failed to get boot
+# id") — the journald source's follower dies instantly and silently
+# (found live in plan 106-02). ProtectProc=invisible stays.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
