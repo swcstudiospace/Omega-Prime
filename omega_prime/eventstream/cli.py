@@ -138,8 +138,18 @@ def _wrap(
     command: list[str],
     outbox_arg: str | None,
     job_id: str | None,
+    family: str,
     config: EventStreamConfig,
+    *,
+    pr: int | None = None,
+    repo: str | None = None,
+    branch: str | None = None,
+    head_sha: str | None = None,
+    run_id: str | None = None,
+    bank: str | None = None,
 ) -> int:
+    from pathlib import Path
+
     from omega_prime.eventstream.leaf.daemon import (
         resolve_outbox_path,
         resolve_producer_name,
@@ -159,6 +169,23 @@ def _wrap(
         producer_name=resolve_producer_name(),
         config=config,
     )
+    if family == "ci":
+        from omega_prime.eventstream.leaf.wrapper import run_wrapped_ci_command
+
+        return run_wrapped_ci_command(
+            argv,
+            outbox=outbox,
+            cwd=Path.cwd(),
+            repo=repo,
+            pr_number=pr,
+            branch=branch,
+            head_sha=head_sha,
+            run_id=run_id,
+        )
+    if family == "teach":
+        from omega_prime.eventstream.leaf.teach import run_wrapped_teach_command
+
+        return run_wrapped_teach_command(argv, outbox=outbox, bank=bank)
     return run_wrapped_job(argv, outbox=outbox, job_id=job_id)
 
 
@@ -174,10 +201,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     leaf = commands.add_parser("leaf", help="Run the VPS leaf publisher daemon")
     leaf.add_argument("--outbox", help="Leaf outbox database path")
     wrap = commands.add_parser(
-        "wrap", help="Run a command and emit its omega.job.* lifecycle events"
+        "wrap",
+        help="Run a command and emit its lifecycle events "
+        "(job family by default; --family ci|teach for CI runs and "
+        "Hindsight teach invocations)",
     )
     wrap.add_argument("--outbox", help="Leaf outbox database path")
     wrap.add_argument("--job-id", help="Job id to key the lifecycle events by")
+    wrap.add_argument(
+        "--family",
+        choices=("job", "ci", "teach"),
+        default="job",
+        help="Event family to emit (default: job)",
+    )
+    wrap.add_argument("--pr", type=int, help="CI family: pull request number")
+    wrap.add_argument("--repo", help="CI family: repo slug (else from git origin)")
+    wrap.add_argument("--branch", help="CI family: branch (else from git HEAD)")
+    wrap.add_argument("--head-sha", help="CI family: head SHA (else from git HEAD)")
+    wrap.add_argument("--run-id", help="CI family: run identity (else generated)")
+    wrap.add_argument(
+        "--bank", help="Teach family: Hindsight bank (else the leaf env contract)"
+    )
     wrap.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(raw_argv)
     try:
@@ -189,7 +233,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.operation == "leaf":
             return _leaf(args.outbox, config)
         if args.operation == "wrap":
-            return _wrap(args.command, args.outbox, args.job_id, config)
+            return _wrap(
+                args.command,
+                args.outbox,
+                args.job_id,
+                args.family,
+                config,
+                pr=args.pr,
+                repo=args.repo,
+                branch=args.branch,
+                head_sha=args.head_sha,
+                run_id=args.run_id,
+                bank=args.bank,
+            )
         if args.operation == "tail":
             if not args.topic.startswith("persistent://omega/"):
                 raise ValueError("tail topic must be a persistent omega topic")
