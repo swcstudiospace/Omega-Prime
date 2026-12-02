@@ -454,7 +454,9 @@ class JournaldSource:
         clock: Clock | None = None,
     ) -> None:
         self._stream_factory = stream_factory or _journalctl_stream
-        self._state_path = state_path if state_path is not None else default_state_path()
+        self._state_path = (
+            state_path if state_path is not None else default_state_path()
+        )
         self._clock = clock or (lambda: datetime.now(UTC))
         self.stats = JournalStats()
         self._pressure_event: asyncio.Event | None = None

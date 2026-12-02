@@ -172,14 +172,38 @@ def test_table_covers_every_auth_type_exactly_once() -> None:
 
 def test_each_mapped_row_produces_its_event() -> None:
     cases = [
-        (ACCEPTED, "omega.auth.session.login_succeeded", {"actor": "alice", "method": "publickey"}),
-        (FAILED, "omega.auth.session.login_failed", {"actor": "bob", "reason": "failed-password"}),
-        (SESSION_OPENED, "omega.auth.session.login_succeeded", {"actor": "alice", "method": "pam-session"}),
+        (
+            ACCEPTED,
+            "omega.auth.session.login_succeeded",
+            {"actor": "alice", "method": "publickey"},
+        ),
+        (
+            FAILED,
+            "omega.auth.session.login_failed",
+            {"actor": "bob", "reason": "failed-password"},
+        ),
+        (
+            SESSION_OPENED,
+            "omega.auth.session.login_succeeded",
+            {"actor": "alice", "method": "pam-session"},
+        ),
         (SESSION_CLOSED, "omega.auth.session.logout", {"actor": "alice"}),
         (DISCONNECTED, "omega.auth.session.logout", {"actor": "alice"}),
-        (SUDO_OPENED, "omega.auth.session.login_succeeded", {"actor": "alice", "method": "sudo"}),
-        (SUDO_OPENED_UID_ONLY, "omega.auth.session.login_succeeded", {"actor": "uid:1000", "method": "sudo"}),
-        (SUDO_AUTH_FAILURE, "omega.auth.session.login_failed", {"actor": "alice", "reason": "authentication-failure"}),
+        (
+            SUDO_OPENED,
+            "omega.auth.session.login_succeeded",
+            {"actor": "alice", "method": "sudo"},
+        ),
+        (
+            SUDO_OPENED_UID_ONLY,
+            "omega.auth.session.login_succeeded",
+            {"actor": "uid:1000", "method": "sudo"},
+        ),
+        (
+            SUDO_AUTH_FAILURE,
+            "omega.auth.session.login_failed",
+            {"actor": "alice", "reason": "authentication-failure"},
+        ),
     ]
     for line, expected_type, expected_fields in cases:
         mapped = map_record(_record(line))
@@ -206,9 +230,15 @@ def test_declared_non_mappings_emit_nothing() -> None:
 
 
 def test_unmatched_and_foreign_records_are_not_mapped() -> None:
-    assert map_record(_record(_line("sshd", "Server listening on 0.0.0.0 port 22."))) is None
+    assert (
+        map_record(_record(_line("sshd", "Server listening on 0.0.0.0 port 22.")))
+        is None
+    )
     assert map_record(_record(_line("cron", "session opened for user root"))) is None
-    assert classify_record(_record(_line("sshd", "Connection closed by 203.0.113.9"))) is None
+    assert (
+        classify_record(_record(_line("sshd", "Connection closed by 203.0.113.9")))
+        is None
+    )
 
 
 def test_record_without_host_cannot_map() -> None:
