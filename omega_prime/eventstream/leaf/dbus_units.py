@@ -2,11 +2,15 @@
 
 The source subscribes to systemd's D-Bus ``PropertiesChanged`` signals
 for a configured list of units and turns ``ActiveState`` transitions
-into job lifecycle events. It is a subscription, never a poll: signals
-are the trigger, and a property snapshot (``GetAll``, a read) taken at
-the moment of a transition is the truth the transition is mapped from.
-The only other snapshot reads happen once per (re)subscribe, to
-reconcile state that changed while the bus connection was down.
+into job lifecycle events. It is a subscription, never a poll: each
+signal carries the transition's new property values, and the
+transition is mapped from those values — a snapshot read at signal
+time could race ahead and collapse two transitions into one (a fast
+failure losing its ``started``, a deliberate stop misread as a clean
+exit), which the live deployment demonstrated before this design was
+corrected. Property snapshots (``GetAll``, a read) happen once per
+(re)subscribe, to reconcile state that changed while the bus
+connection was down.
 
 Mapping table (previous -> current ``ActiveState``, asserted row by
 row in the tests):
@@ -120,10 +124,11 @@ class UnitSnapshot:
 
 @dataclass(frozen=True)
 class UnitUpdate:
-    """One PropertiesChanged signal, reduced to what the source needs."""
+    """One PropertiesChanged signal: changed names and their new values."""
 
     unit: str
     changed: frozenset[str]
+    values: Mapping[str, Any] = field(default_factory=dict)
 
 
 class UnitBus(Protocol):
@@ -290,6 +295,31 @@ def dbus_job_event(
             "data": data,
             "omegakey": job_id,
         }
+    )
+
+
+def _merge_values(prev: UnitSnapshot, values: Mapping[str, Any]) -> UnitSnapshot:
+    """Apply a signal's changed property values onto the cached snapshot."""
+
+    def text(name: str, current: str | None) -> str | None:
+        value = values.get(name)
+        return value if isinstance(value, str) else current
+
+    invocation = prev.invocation_id
+    raw_invocation = values.get("InvocationID")
+    if isinstance(raw_invocation, bytes):
+        invocation = raw_invocation.hex()
+    elif isinstance(raw_invocation, str):
+        invocation = raw_invocation
+    active = values.get("ActiveState")
+    sub = values.get("SubState")
+    return UnitSnapshot(
+        unit=prev.unit,
+        active_state=active if isinstance(active, str) else prev.active_state,
+        sub_state=sub if isinstance(sub, str) else prev.sub_state,
+        invocation_id=invocation,
+        unit_type=text("Type", prev.unit_type),
+        result=text("Result", prev.result),
     )
 
 
@@ -500,12 +530,13 @@ class DbusUnitsSource:
         if "ActiveState" not in update.changed:
             self.stats.signals_ignored += 1
             return
-        current = await self._snapshot_or_inactive(bus, update.unit)
         previous = self._cache.get(update.unit)
         if previous is None:
+            current = await self._snapshot_or_inactive(bus, update.unit)
             self._cache[update.unit] = current
             self.stats.baselines += 1
             return
+        current = _merge_values(previous, update.values)
         if current.active_state != previous.active_state:
             self._apply_transition(append, previous, current, reconciled=False)
         self._cache[update.unit] = current
@@ -711,7 +742,10 @@ class JeepneyUnitBus:
         changed = frozenset(str(name) for name in changed_raw) | frozenset(
             str(name) for name in invalidated_raw
         )
-        self._queue.put_nowait(UnitUpdate(unit=unit, changed=changed))
+        values = {
+            str(name): _unwrap_variant(value) for name, value in changed_raw.items()
+        }
+        self._queue.put_nowait(UnitUpdate(unit=unit, changed=changed, values=values))
 
     # -- UnitBus protocol ------------------------------------------------------
 

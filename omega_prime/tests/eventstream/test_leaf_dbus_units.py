@@ -95,6 +95,12 @@ def _signal(*names: str, unit: str = UNIT) -> UnitUpdate:
     return UnitUpdate(unit=unit, changed=frozenset(names))
 
 
+def _state_signal(state: str, *, unit: str = UNIT, **extra: Any) -> UnitUpdate:
+    """A PropertiesChanged carrying the new ActiveState (the live shape)."""
+    values: dict[str, Any] = {"ActiveState": state, **extra}
+    return UnitUpdate(unit=unit, changed=frozenset(values), values=values)
+
+
 async def _wait_for(predicate: Any, *, timeout: float = 10.0) -> None:
     async def poll() -> None:
         while not predicate():
@@ -207,11 +213,9 @@ def test_full_lifecycle_over_signals() -> None:
         task = asyncio.create_task(source.run(appended.append, stop))
         await _wait_for(lambda: source.stats.baselines == 1)
         assert appended == []  # baseline only: nothing for the initial state
-        bus.snapshots[UNIT] = _snap("activating")
-        bus.feed(_signal("ActiveState"))
+        bus.feed(_state_signal("activating", InvocationID="inv-1"))
         await _wait_for(lambda: len(appended) == 1)
-        bus.snapshots[UNIT] = _snap("failed", result="exit-code")
-        bus.feed(_signal("ActiveState"))
+        bus.feed(_state_signal("failed", Result="exit-code"))
         await _wait_for(lambda: len(appended) == 2)
         stop.set()
         await asyncio.wait_for(task, timeout=10.0)
@@ -339,8 +343,7 @@ def test_missing_unit_baselines_inactive_then_reports() -> None:
         stop = asyncio.Event()
         task = asyncio.create_task(source.run(appended.append, stop))
         await _wait_for(lambda: source.stats.missing_units >= 1)
-        bus.snapshots[UNIT] = _snap("activating")
-        bus.feed(_signal("ActiveState"))
+        bus.feed(_state_signal("activating", InvocationID="inv-1"))
         await _wait_for(lambda: len(appended) == 1)
         stop.set()
         await asyncio.wait_for(task, timeout=10.0)
@@ -348,6 +351,39 @@ def test_missing_unit_baselines_inactive_then_reports() -> None:
 
     appended = asyncio.run(scenario())
     assert [request.event.type for request in appended] == ["omega.job.started"]
+
+
+def test_signal_values_win_over_stale_snapshot() -> None:
+    """Regression: transitions are mapped from signal values, not reads.
+
+    The snapshot stays at the baseline forever (the read races ahead in
+    production); the signal sequence alone must produce started ->
+    cancelled for a deliberate stop, with the invocation job id.
+    """
+
+    async def scenario() -> list[PublishRequest]:
+        bus = FakeBus(snapshots={UNIT: _snap("inactive")})
+        source = DbusUnitsSource([UNIT], bus_factory=lambda: bus)
+        appended: list[PublishRequest] = []
+        stop = asyncio.Event()
+        task = asyncio.create_task(source.run(appended.append, stop))
+        await _wait_for(lambda: source.stats.baselines == 1)
+        bus.feed(_state_signal("activating", InvocationID="inv-7"))
+        bus.feed(_state_signal("active"))
+        bus.feed(_state_signal("deactivating"))
+        bus.feed(_state_signal("inactive", Result="success"))
+        await _wait_for(lambda: len(appended) == 2)
+        stop.set()
+        await asyncio.wait_for(task, timeout=10.0)
+        return appended
+
+    appended = asyncio.run(scenario())
+    assert [request.event.type for request in appended] == [
+        "omega.job.started",
+        "omega.job.cancelled",
+    ]
+    assert {request.key for request in appended} == {f"{UNIT}:inv-7"}
+    assert appended[1].event.data["reason"] == "unit-stopped"
 
 
 def test_units_from_env_parsing() -> None:
