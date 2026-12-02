@@ -189,7 +189,6 @@ def test_each_mapped_row_produces_its_event() -> None:
             {"actor": "alice", "method": "pam-session"},
         ),
         (SESSION_CLOSED, "omega.auth.session.logout", {"actor": "alice"}),
-        (DISCONNECTED, "omega.auth.session.logout", {"actor": "alice"}),
         (
             SUDO_OPENED,
             "omega.auth.session.login_succeeded",
@@ -220,6 +219,7 @@ def test_each_mapped_row_produces_its_event() -> None:
 def test_declared_non_mappings_emit_nothing() -> None:
     for line, row_name in (
         (PAM_AUTH_FAILURE, "sshd-pam-auth-failure"),
+        (DISCONNECTED, "sshd-disconnected-user"),
         (SUDO_CLOSED, "sudo-session-closed"),
         (SUDO_COMMAND, "sudo-command"),
     ):

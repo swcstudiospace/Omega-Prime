@@ -19,9 +19,6 @@ Mapped rows (journal shape -> event):
   taxonomy has no deduplication concept at the producer.
 - ``sshd-session-closed``: ``pam_unix(sshd:session): session closed for
   user <user>`` -> ``logout``.
-- ``sshd-disconnected-user``: ``Disconnected from user <user> ...`` (the
-  post-authentication form; the ``authenticating user`` form is a
-  different shape and is not matched) -> ``logout``.
 - ``sudo-session-opened``: ``pam_unix(sudo:session): session opened for
   user <target> by <actor>(uid=N)`` -> ``login_succeeded`` with tool
   ``sudo`` (method ``sudo``); the actor is the invoking user named in
@@ -35,6 +32,10 @@ Declared non-mappings (counted and skipped, never synthesized):
   authentication-failure record duplicates the evidence of
   ``sshd-failed`` for the same attempt; emitting both would report one
   failure twice.
+- ``sshd-disconnected-user`` (duplicate): ``Disconnected from user
+  <user> ...`` accompanies the PAM session close for the same
+  disconnect; ``sshd-session-closed`` is the canonical logout evidence,
+  so the disconnect record is counted, not emitted.
 - ``sudo-session-closed`` (unmapped): the record names no actor, and
   the auth payload requires one; a sudo session close is not guessed
   into a logout.
@@ -214,8 +215,8 @@ MAPPING_TABLE: tuple[MappingRow, ...] = (
         name="sshd-disconnected-user",
         identifier="sshd",
         pattern=re.compile(r"^Disconnected from user (?P<user>\S+) \S+ port \d+"),
-        disposition="omega.auth.session.logout",
-        note="Post-authentication disconnect form only.",
+        disposition="duplicate",
+        note="Accompanies sshd-session-closed for the same disconnect.",
     ),
     MappingRow(
         name="sshd-pam-auth-failure",
@@ -368,7 +369,7 @@ def map_record(record: dict[str, Any]) -> tuple[str, dict[str, str]] | None:
             "action": "login",
             "method": "pam-session",
         }
-    elif row.name in {"sshd-session-closed", "sshd-disconnected-user"}:
+    elif row.name == "sshd-session-closed":
         data = {**base, "actor": groups["user"], "action": "logout"}
     elif row.name == "sudo-session-opened":
         actor = groups.get("actor") or f"uid:{groups['uid']}"
