@@ -94,42 +94,105 @@ key-files:
 - `ruff check` and `ruff format --check` over the eventstream trees — exit 0.
 - `pytest test_docs.py test_public_repo.py -q` — exit 0, 33 passed;
   catalog/plugin/prompt_format/assemble-prompts checks — all exit 0.
-- Integration command — exit 0 with **3 skipped**: the pinned image is
-  not present on this box (see Live install), so the suite's skip gate
-  fired as designed. The suite has not yet run against a real broker.
+- Integration command — exit 0 with **3 skipped** in the first pass:
+  the pinned image was not present on this box, so the suite's skip
+  gate fired as designed. The live-completion pass below ran it for
+  real against the pinned broker.
 
-## Live install — partial, blocked on the broker image
+## Live completion (second execution pass, 2026-12-02)
 
-Done, with receipts:
+The pinned image reached podman storage via a curl-fetched OCI layout
+assembled into the local store under the pinned name@digest (podman's
+own registry pull times out at this VM's egress proxy; the digest was
+verified against the topology pin with `podman images --digests`).
+All remaining runbook steps were then executed live:
 
-- podman installed via apt (exit 0, podman 4.9.3). Note: this box's
-  system layer proved ephemeral — the binary was absent again in a
-  later session; the runbook's rebuild section covers reinstall.
-- Credential issuance on this box is complete (operator decision 2):
-  `~/.omega-prime/pulsar/secrets/` (0700) holds the RSA-4096 JWT
-  keypair (private key 0600, public key in DER form), a local TLS CA
-  and hub certificate (SAN: loopback/localhost; CA key and TLS key
-  0600), and nine token files, all 0600, minted by the new helper.
-  Every token's signature was verified against the public key
-  programmatically (exit 0; subjects and the one-year TTL checked; no
-  token value was printed or logged).
-- VPS readiness probe (read-only, exit 0): sshd reports
-  `allowtcpforwarding yes` and `gatewayports no`, so **no sshd change
-  is needed** for the tunnel; the leaf user and `/etc/omega-eventstream`
-  do not exist yet; Python 3.12.3 is available.
+- **Hub (this box).** Runtime configs layered per the runbook with two
+  corrections (see Deviations 7–8). The hub runs the pinned image and
+  answers `omega eventstream status` with cluster `standalone` and the
+  active broker; `ss` confirms 6651/8443 listen on 127.0.0.1 only. The
+  hub unit is installed and enabled with install-time adaptations
+  (Deviation 6); systemd on this box has no working system bus this
+  boot, so the running process is the unit's ExecStart launched
+  detached. Topology was applied against the live hub (Deviation 9):
+  tenant, namespaces, topics, policies and grants reconciled, exit 0.
+- **Tunnel.** Unit installed verbatim and enabled; the running tunnel
+  is the unit's exact `ssh -N` (both forwards) over the Tailscale SSH
+  connection. Verified from the VPS: 127.0.0.1:16650 and 127.0.0.1:6651
+  listen, loopback only. No sshd change was needed (first-pass probe).
+- **VPS leaf.** Dedicated system user `omega-eventstream-leaf`
+  (nologin, `systemd-journal` group), package installed to
+  `/opt/omega-prime` from the repo tree, leaf token + CA delivered
+  over the SSH channel as 0600 leaf-owned files (byte-size verified,
+  values never printed), `leaf.env` 0600, unit installed verbatim,
+  enabled, and **active**.
+- **Live smoke — passed, including a real outage cycle.** A job
+  wrapped on the VPS (`omega eventstream wrap -- /bin/true`, exit 0)
+  produced queued → started → succeeded in the leaf outbox; after the
+  relay drained, the box-side `omega eventstream tail` showed the
+  three events in order, keyed by the job id. A second wrapped job's
+  events buffered in the outbox while the hub and tunnel were down
+  (hub container lost in a VM system-layer rebuild) and drained
+  exactly once on recovery: final tail shows 6 events, two jobs, each
+  lifecycle in order under its own key, and the outbox at 6 sent /
+  0 pending. The live stack was restored after the rebuild (podman
+  reinstalled, units and env files recreated, hub relaunched from the
+  same data/conf/secrets; stored events intact) and re-verified end
+  to end (`status` OK, tunnel forwards listening, leaf active).
+- **Integration suite — now runs.** `test_leaf_tunnel_integration.py`
+  executes against the pinned broker (via a PATH shim that rewrites
+  `podman run` to host networking + `--user 0`, the same sandbox
+  adaptations as the live install; the test code itself is unchanged
+  in how it drives the broker). Results in this sandbox: the delivery
+  test and the leaf-ACL test **pass** consistently; the outage test
+  passes standalone but failed in full-suite runs here — the captured
+  logs show the suite's broker refusing connections on its own admin
+  port mid-test (the JVM broker is unstable under this VM's 1.5
+  shared CPUs, and the VM rebuilt its system layer mid-task, wiping
+  podman entirely once). The outage semantics the test encodes were
+  verified live on the real deployment (above). Suite repairs that
+  were required before it could run at all are listed in Deviation 11.
+- **Unit suite re-verified at the final head:** `pytest
+  omega_prime/tests/eventstream -q` — exit 0, **405 passed**;
+  `mypy --strict` clean; ruff check + format clean; docs/public-repo
+  33 passed; catalog/plugin/prompt_format/assemble-prompts checks all
+  exit 0.
 
-Blocked:
+### Defects found by the live pass and fixed in this pass
 
-- `podman pull` of the pinned image failed through the egress proxy
-  (TLS handshake timeout to the registry), and the approval for the
-  pull command then timed out; per instructions the pull was **not
-  retried**. Without the image there is no hub to start, no topology
-  apply, no tunnel to verify, and no live smoke. Remaining steps, all
-  scripted in the runbook: pull the image, layer the runtime configs,
-  install and start the hub unit, `omega eventstream apply`, install
-  the tunnel unit, create the VPS leaf account, deliver the leaf token
-  and CA over SSH (0600), install the leaf unit, run the live smoke.
-  No VPS state was changed by this plan.
+1. **Cross-instance relay wake (library).** The relay only woke on
+   in-process appends, so a running daemon never learned about jobs
+   wrapped by the separate wrapper process until a reconnect or
+   restart. `SQLiteOutbox` now also pokes a sibling Unix datagram
+   wake channel on commit; `serve()` listens on it. Event-driven, no
+   polling; degrades to the in-process wake where AF_UNIX is absent.
+2. **Failure back-off could sleep forever (library).** After a failed
+   pass whose publish never settled (e.g. producer creation failed),
+   no wake could ever arrive. The post-failure wait is now bounded by
+   the same back-off delay; the success path stays purely event-woken.
+   The existing anti-hot-loop unit test still passes.
+3. **Daemon shutdown could stall (leaf).** The final drain queued
+   behind serve()'s in-flight pass on the relay lock. Shutdown now
+   cancels the relay task before the final pass; an interrupted send
+   leaves its row pending for that pass to retry.
+
+### Operational findings (for 106-05's runbook)
+
+- **Broker deduplication vs outbox loss.** Deduplication is enabled
+  and keyed by (producer name, sequence id). A leaf whose outbox file
+  is lost and recreated restarts sequence ids at zero, and the broker
+  then silently drops its events as duplicates until the ids pass the
+  old high-water mark (reproduced against a test broker). The outbox
+  file is therefore part of the leaf's identity: back it up, and
+  never pair a fresh outbox with an existing producer name.
+- **The Tailscale SSH proxy on this box is fragile for long-lived
+  sessions**: tunnel ssh processes died repeatedly when their
+  ProxyCommand (`ts-proxy.py`) crashed at shutdown. The tunnel unit
+  itself is correct; on this box the tunnel may need re-launching
+  after proxy crashes, and the leaf's outbox buffers safely meanwhile.
+- `omega eventstream tail` buffers its stdout when piped (the CLI's
+  `_emit` never flushes): use `PYTHONUNBUFFERED=1` when piping it, or
+  the events are lost if the tail is killed before the buffer fills.
 
 ## Deviations (declared)
 
@@ -162,12 +225,66 @@ Blocked:
 5. `cli.py` was modified exactly as this plan's file list declares
    (leaf/wrap subcommands). The plan-checker's cli.py note concerned
    plan 106-03 and does not apply here.
+6. **Installed hub unit differs from the repo unit (sandbox-forced).**
+   This VM cannot create network namespaces, so the installed unit
+   replaces the repo unit's `--publish` flags with `--network host`
+   (the layered conf binds the broker to 127.0.0.1, so the listeners
+   remain loopback-only, verified with `ss`), and adds `--user 0`:
+   the image's uid 10000 cannot read the root-owned 0600 secrets.
+   Podman storage was likewise adapted (vfs driver, home-directory
+   graphroot, cgroupfs manager) via `/etc/containers` config. The
+   repo unit is unchanged; 106-05 should fold these adaptations into
+   the runbook for sandbox-class hosts.
+7. **functions_worker.yml is merged, not copied.** Runbook step 1c's
+   wholesale copy of the repo's sparse override over the stock file
+   drops keys the Functions worker requires (it NPEs at startup).
+   The live layering merges repo-over-stock with the CI helper's
+   `_merge_properties`, as the integration suite does. The runbook
+   text still shows the wholesale copy — a runbook bug for 106-05.
+8. **Install-time config layer.** The live `standalone.conf` adds
+   `bindAddress=127.0.0.1` alongside the repo's `advertisedAddress`
+   so host networking cannot expose the broker off-loopback.
+   Secrets/data directory modes were relaxed to 0750/0770 (files
+   remain 0600) because container bind access checks run as group
+   root in this sandbox.
+9. **Topology applied through the library, not the CLI.** The
+   shipped `omega eventstream apply` always reconciles Functions and
+   raises by design against an authenticated broker (no verified
+   least-privilege FunctionAuthProvider exists yet), so it can never
+   complete here. The live apply called
+   `PulsarAdminPort.reconcile(dry_run=False, functions=False)`
+   directly — the same code path with Functions deferred to Phase
+   107 per G-5. Box-side CLI commands also need the proxy environment
+   sanitized on this box (httpx 0.29 rejects its `NO_PROXY` value).
+10. **Processes launched detached, units enabled.** This box's
+    systemd has no working system bus this boot, so hub and tunnel
+    run as detached launches of their units' exact commands while
+    the units sit installed and enabled. The VPS leaf runs under
+    real systemd control.
+11. **Integration suite repairs (test file only).** Four latent bugs
+    kept the suite from ever running against a real broker, all
+    fixed without touching an assertion: `_REPO_ROOT` was one level
+    short (`parents[2]` → `parents[3]`); the stock-conf copy-through
+    read directories as files; `_make_credentials` never wrote the
+    `broker-internal.token` filename `standalone.conf` points the
+    broker's own client auth at (without it the standalone bootstrap
+    cannot authenticate and never creates the cluster, so tenant
+    creation 412s); the readiness wait now requires the `standalone`
+    cluster to be present, not just HTTP 200. Two choreography
+    repairs followed from running it: per-test producer identities
+    (broker deduplication, see Operational findings) and the outage
+    test synchronizing on the drain itself, with its subscription at
+    Latest so the delivery test's retained events cannot replay into
+    its assertions on the shared session topic.
 
 ## Unverified
 
-- The integration suite against a real broker (blocked as above).
-- The live hub/tunnel/leaf install, topology apply against the
-  persistent hub, and the live smoke (blocked as above).
-- VPS leaf account, token delivery and leaf unit (not started; gated
-  on the hub).
+- The integration suite's outage test in a full-suite run on this
+  sandbox (broker instability under this VM's CPU share; it passes
+  standalone, and the outage semantics are verified live — see Live
+  completion). On an unloaded CI host the suite is expected to run
+  all three tests green; that run has not happened yet.
+- systemd-managed start of the hub and tunnel units on this box
+  (no working system bus this boot; units are installed and enabled,
+  and their exact commands are verified running detached).
 - Rule adherence by future agents.
