@@ -170,6 +170,15 @@ TRANSITION_TABLE: tuple[TransitionRow, ...] = (
         note="Entering activating opens a run.",
     ),
     TransitionRow(
+        name="entered-active-started",
+        disposition="omega.job.started",
+        note=(
+            "A service entering active from a not-running state started, "
+            "even when no activating transit was signaled first (systemd "
+            "can coalesce it for fast-starting units)."
+        ),
+    ),
+    TransitionRow(
         name="oneshot-succeeded",
         disposition="omega.job.succeeded",
         note="A oneshot unit is complete when it reaches active.",
@@ -213,8 +222,13 @@ def classify_transition(prev: UnitSnapshot, cur: UnitSnapshot) -> str:
         return "activating-started"
     if after == "failed":
         return "entered-failed"
-    if after == "active" and before == "activating" and cur.unit_type == "oneshot":
-        return "oneshot-succeeded"
+    if after == "active" and before in {"activating", "inactive"}:
+        if cur.unit_type == "oneshot":
+            return "oneshot-succeeded"
+        if before == "inactive":
+            return "entered-active-started"
+    if after == "active" and before == "failed" and cur.unit_type != "oneshot":
+        return "entered-active-started"
     if after == "inactive" and before == "deactivating":
         return "stopped-cancelled"
     if after == "inactive" and before in {"active", "activating"}:

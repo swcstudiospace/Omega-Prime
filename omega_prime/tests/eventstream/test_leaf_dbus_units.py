@@ -127,6 +127,24 @@ def test_transition_table_rows() -> None:
             ["omega.job.succeeded"],
         ),
         (
+            _snap("inactive"),
+            _snap("active", unit_type="oneshot"),
+            "oneshot-succeeded",
+            ["omega.job.succeeded"],
+        ),
+        (
+            _snap("inactive"),
+            _snap("active", unit_type="simple"),
+            "entered-active-started",
+            ["omega.job.started"],
+        ),
+        (
+            _snap("failed", result="exit-code"),
+            _snap("active", unit_type="simple"),
+            "entered-active-started",
+            ["omega.job.started"],
+        ),
+        (
             _snap("activating"),
             _snap("failed", result="exit-code"),
             "entered-failed",
