@@ -194,6 +194,17 @@ All remaining runbook steps were then executed live:
   `_emit` never flushes): use `PYTHONUNBUFFERED=1` when piping it, or
   the events are lost if the tail is killed before the buffer fills.
 
+### Addendum — fixed build live on the leaf
+
+The branch's fixed package was redeployed to the VPS leaf
+(`/opt/omega-prime`, from head `2ce93c7`) and the leaf restarted onto
+it. A third wrapped job then proved the fixes in production: its
+events appended while the tunnel was down (another proxy crash),
+sat pending in the outbox, and drained automatically once the
+tunnel was relaunched — no daemon restart, no manual relay. Final
+state: outbox 9 sent / 0 pending; the box tail shows 9 events,
+three jobs, each lifecycle in order under its own key.
+
 ## Deviations (declared)
 
 1. **TLS listeners instead of the plan text's plaintext ports.** The
