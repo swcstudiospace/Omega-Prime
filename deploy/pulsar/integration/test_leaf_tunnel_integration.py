@@ -32,7 +32,7 @@ import pytest_asyncio
 
 pytestmark = [pytest.mark.eventstream_integration, pytest.mark.asyncio]
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 _IMAGE = (
     "docker.io/apachepulsar/pulsar:5.0.0"
     "@sha256:7222f3199a0b2418abde9ce0906862598415b19b494ae185db189938cfc43fd3"
@@ -124,8 +124,14 @@ def _make_credentials(root: Path) -> dict[str, Path]:
     )
     _openssl("genpkey", "-algorithm", "RSA", "-out", str(tls_key))
     _openssl(
-        "req", "-new", "-key", str(tls_key), "-out", str(tls_csr),
-        "-subj", "/CN=localhost",
+        "req",
+        "-new",
+        "-key",
+        str(tls_key),
+        "-out",
+        str(tls_csr),
+        "-subj",
+        "/CN=localhost",
     )
     ext = root / "server-ext.cnf"
     ext.write_text("subjectAltName=IP:127.0.0.1,DNS:localhost\n", encoding="utf-8")
@@ -152,6 +158,15 @@ def _make_credentials(root: Path) -> dict[str, Path]:
         token = tokens.mint_token(role, jwt_private, ttl_seconds=3600)
         tokens.write_token_file(token, out)
         paths[role] = out
+    # deploy/pulsar/standalone.conf points the broker's own client auth at
+    # broker-internal.token; without that copy the standalone bootstrap
+    # cannot authenticate and never creates the cluster/tenant metadata.
+    internal = secrets / "broker-internal.token"
+    tokens.write_token_file(
+        tokens.mint_token("omega-broker-internal", jwt_private, ttl_seconds=3600),
+        internal,
+    )
+    paths["broker-internal"] = internal
     return paths
 
 
@@ -202,7 +217,7 @@ def _layered_conf(root: Path) -> Path:
     )
     for stock_file in stock_dir.iterdir():
         target = conf_dir / stock_file.name
-        if not target.exists():
+        if stock_file.is_file() and not target.exists():
             target.write_bytes(stock_file.read_bytes())
     return conf_dir
 
@@ -220,7 +235,13 @@ def _wait_for_admin(admin_url: str, ca: Path, token: Path) -> None:
         try:
             with urllib.request.urlopen(request, context=context, timeout=5) as resp:
                 if resp.status == 200:
-                    return
+                    import json
+
+                    # The list endpoint answers 200 before the standalone
+                    # cluster metadata exists; tenant creation 412s until
+                    # it does, so readiness means the cluster is present.
+                    if "standalone" in json.loads(resp.read()):
+                        return
         except Exception:
             pass
         time.sleep(2)
@@ -368,29 +389,43 @@ async def _expect_quiet(subscriber: Any, *, timeout: float = 2.0) -> None:
     task.cancel()
 
 
-def _leaf_daemon(hub: dict[str, Any], outbox_path: Path) -> Any:
+def _leaf_daemon(hub: dict[str, Any], outbox_path: Path, producer_name: str) -> Any:
     from omega_prime.eventstream.leaf.daemon import LeafDaemon
 
     return LeafDaemon(
         _config(hub["leaf_url"], hub["credentials"], "omega-vps-leaf"),
         outbox_path,
+        producer_name=producer_name,
     )
 
 
-def _wrap(outbox_path: Path, job_id: str) -> int:
+def _wrap(outbox_path: Path, job_id: str, producer_name: str) -> int:
     from omega_prime.eventstream.config import EventStreamConfig
-    from omega_prime.eventstream.leaf import LEAF_PRODUCER_NAME
     from omega_prime.eventstream.leaf.wrapper import run_wrapped_job
     from omega_prime.eventstream.outbox import SQLiteOutbox
 
     outbox = SQLiteOutbox(
         outbox_path,
-        producer_name=LEAF_PRODUCER_NAME,
+        producer_name=producer_name,
         config=EventStreamConfig(),
     )
-    return run_wrapped_job(
-        ["/bin/sh", "-c", "exit 0"], outbox=outbox, job_id=job_id
-    )
+    return run_wrapped_job(["/bin/sh", "-c", "exit 0"], outbox=outbox, job_id=job_id)
+
+
+def _producer_name() -> str:
+    """A per-test producer identity for the leaf daemon and wrapper.
+
+    The hub is session-scoped and broker deduplication is enabled, keyed
+    by (producer name, sequence id). Each test uses a fresh outbox whose
+    sequence ids restart at zero, so sharing the production producer
+    name across tests would make the broker silently drop every later
+    test's events as duplicates of the first test's. Production pairs
+    one persistent outbox with one producer identity; the tests mirror
+    that pairing with a unique identity per fresh outbox.
+    """
+    from omega_prime.eventstream.leaf import LEAF_PRODUCER_NAME
+
+    return f"{LEAF_PRODUCER_NAME}-{uuid.uuid4().hex[:8]}"
 
 
 async def test_leaf_events_cross_the_forward_to_a_box_consumer(
@@ -402,7 +437,8 @@ async def test_leaf_events_cross_the_forward_to_a_box_consumer(
     forward = _TcpForward(_LEAF_ENTRY_PORT, _HUB_TLS_PORT)
     await forward.start()
     outbox_path = tmp_path / "leaf-outbox.sqlite3"
-    daemon = _leaf_daemon(hub, outbox_path)
+    producer_name = _producer_name()
+    daemon = _leaf_daemon(hub, outbox_path, producer_name)
     daemon_task = asyncio.create_task(daemon.run())
     box_bus = PulsarEventBus(
         _config(hub["service_url"], hub["credentials"], "omega-box")
@@ -415,7 +451,7 @@ async def test_leaf_events_cross_the_forward_to_a_box_consumer(
     )
     try:
         job_id = f"it-job-{uuid.uuid4().hex[:8]}"
-        assert await asyncio.to_thread(_wrap, outbox_path, job_id) == 0
+        assert await asyncio.to_thread(_wrap, outbox_path, job_id, producer_name) == 0
         received = [await _receive(subscriber) for _ in range(3)]
         assert [item.event.type for item in received] == [
             "omega.job.queued",
@@ -447,7 +483,8 @@ async def test_outage_buffers_in_the_outbox_and_drains_exactly_once(
     forward = _TcpForward(_LEAF_ENTRY_PORT, _HUB_TLS_PORT)
     await forward.start()
     outbox_path = tmp_path / "leaf-outbox.sqlite3"
-    daemon = _leaf_daemon(hub, outbox_path)
+    producer_name = _producer_name()
+    daemon = _leaf_daemon(hub, outbox_path, producer_name)
     daemon_task = asyncio.create_task(daemon.run())
     box_bus = PulsarEventBus(
         _config(hub["service_url"], hub["credentials"], "omega-box")
@@ -456,12 +493,17 @@ async def test_outage_buffers_in_the_outbox_and_drains_exactly_once(
         _JOB_TOPIC,
         f"it-leaf-outage-{uuid.uuid4().hex[:8]}",
         subscription_type="Key_Shared",
-        initial_position="Earliest",
+        # Latest, not Earliest: the hub is session-scoped and the topic is
+        # shared with the delivery test, whose retained events an Earliest
+        # subscription would replay into this test's assertions. The
+        # subscription is created before the wrap, so Latest still sees
+        # every event this test produces.
+        initial_position="Latest",
     )
     try:
         await forward.stop()
         job_id = f"it-job-{uuid.uuid4().hex[:8]}"
-        assert await asyncio.to_thread(_wrap, outbox_path, job_id) == 0
+        assert await asyncio.to_thread(_wrap, outbox_path, job_id, producer_name) == 0
         probe = SQLiteOutbox(
             outbox_path,
             producer_name=LEAF_PRODUCER_NAME,
@@ -472,7 +514,26 @@ async def test_outage_buffers_in_the_outbox_and_drains_exactly_once(
         assert not daemon_task.done(), "daemon must survive the outage"
 
         await forward.start()
-        received = [await _receive(subscriber) for _ in range(3)]
+        # Recovery drain is asynchronous: the relay's first pass can
+        # spend a full pulsar-client operation timeout (30s) failing
+        # against the dead forward before its back-off retry publishes,
+        # and in a shared-broker run the retry's producer creation can
+        # take longer still. Wait for the drain itself — the behaviour
+        # under test — instead of racing it against the receive window.
+        for _ in range(180):
+            if not await probe.pending():
+                break
+            await asyncio.sleep(1)
+        assert not await probe.pending(), (
+            "outbox did not drain after the forward returned"
+        )
+        # A 90s window, not _receive's 30s default: the relay's first
+        # pass spends one full pulsar-client operation timeout (30s,
+        # the client default; the adapter exposes no knob) failing to
+        # create its producer against the dead forward before the
+        # back-off retry drains, so recovery can legitimately take
+        # longer than 30s to become visible here.
+        received = [await _receive(subscriber, timeout=90.0) for _ in range(3)]
         assert [item.event.type for item in received] == [
             "omega.job.queued",
             "omega.job.started",

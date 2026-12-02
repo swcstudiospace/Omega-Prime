@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
 import sqlite3
 import threading
 from collections.abc import Awaitable, Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -594,13 +595,41 @@ class SQLiteOutbox:
         """Notify after the caller has successfully committed its transaction."""
         self._refresh_pressure()
         self._signal_event(self._wake_event, set_value=True)
+        self._poke_wake_channel()
         self._report_outbox()
 
     def notify_reconnected(self) -> None:
         """Wake a relay after a real reconnect or explicit startup request."""
         self._refresh_pressure()
         self._signal_event(self._wake_event, set_value=True)
+        self._poke_wake_channel()
         self._report_outbox()
+
+    @property
+    def _wake_channel_path(self) -> Path:
+        """Sibling datagram socket a serving relay listens on.
+
+        Appends made through a *different* outbox instance on the same
+        database file (the job wrapper is a separate process from the
+        leaf daemon) cannot set this instance's in-process event, so a
+        commit also pokes this channel; ``serve`` turns a poke into the
+        same wake an in-process append produces. Best-effort by design:
+        a missing listener or an unsupported platform degrades to the
+        in-process wake alone, and a poke never fails an append.
+        """
+        return self.database.with_suffix(self.database.suffix + ".wake")
+
+    def _poke_wake_channel(self) -> None:
+        if not hasattr(socket, "AF_UNIX"):
+            return
+        try:
+            path = self._wake_channel_path
+            if not path.exists():
+                return
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as poke:
+                poke.sendto(b"\x00", str(path))
+        except OSError:
+            return
 
     def _record_from_values(
         self,
@@ -869,31 +898,86 @@ class SQLiteOutbox:
         so a persistent broker failure cannot become a tight retry loop.
         """
         self.bind_loop()
-        self.notify_reconnected()
-        failure_delay = 0.0
-        while True:
-            self._wake_event.clear()
-            try:
-                await self.relay_once(publisher)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                self._last_failure = self._safe_failure(str(exc))
-                # The failing publish itself signals the relay wake (the
-                # adapter notifies on every settled send), so waiting on the
-                # wake alone would spin on a persistent broker failure. Back
-                # off before the next attempt; the wake still gates it.
-                failure_delay = min(
-                    RELAY_FAILURE_MAX_DELAY,
-                    max(RELAY_FAILURE_INITIAL_DELAY, failure_delay * 2),
-                )
-                await failure_wait(failure_delay)
-                await self._wake_event.wait()
-                continue
+        wake_channel = self._open_wake_channel()
+        try:
+            self.notify_reconnected()
             failure_delay = 0.0
-            if await self.pending():
-                continue
-            await self._wake_event.wait()
+            while True:
+                self._wake_event.clear()
+                try:
+                    await self.relay_once(publisher)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    self._last_failure = self._safe_failure(str(exc))
+                    # The failing publish itself signals the relay wake (the
+                    # adapter notifies on every settled send), so waiting on the
+                    # wake alone would spin on a persistent broker failure. Back
+                    # off before the next attempt; the wake still gates it.
+                    failure_delay = min(
+                        RELAY_FAILURE_MAX_DELAY,
+                        max(RELAY_FAILURE_INITIAL_DELAY, failure_delay * 2),
+                    )
+                    await failure_wait(failure_delay)
+                    # The wake still ends the back-off early, but a failed
+                    # pass must not sleep forever when nothing will signal
+                    # again (a producer that failed to be created has no
+                    # settled send and no reconnect left to notify): bound
+                    # the wait by the same back-off so recovery is retried
+                    # at the capped cadence. The success path below stays
+                    # purely event-woken.
+                    with suppress(TimeoutError):
+                        await asyncio.wait_for(
+                            self._wake_event.wait(), timeout=failure_delay
+                        )
+                    continue
+                failure_delay = 0.0
+                if await self.pending():
+                    continue
+                await self._wake_event.wait()
+        finally:
+            self._close_wake_channel(wake_channel)
+
+    def _open_wake_channel(self) -> socket.socket | None:
+        """Bind the cross-instance wake socket for this serving relay.
+
+        The serving instance owns the channel path: a stale socket file
+        from a crashed relay is replaced. Binding failure (a second
+        relay already serving this outbox, an over-long path, no
+        AF_UNIX) degrades to the in-process wake alone.
+        """
+        if not hasattr(socket, "AF_UNIX"):
+            return None
+        channel: socket.socket | None = None
+        try:
+            self._wake_channel_path.unlink(missing_ok=True)
+            channel = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+            channel.bind(str(self._wake_channel_path))
+            channel.setblocking(False)
+        except OSError:
+            if channel is not None:
+                channel.close()
+            return None
+
+        def _on_poke() -> None:
+            try:
+                while channel.recv(64):
+                    pass
+            except OSError:
+                pass
+            self._wake_event.set()
+
+        asyncio.get_running_loop().add_reader(channel.fileno(), _on_poke)
+        return channel
+
+    def _close_wake_channel(self, channel: socket.socket | None) -> None:
+        if channel is None:
+            return
+        with suppress(RuntimeError, ValueError):
+            asyncio.get_running_loop().remove_reader(channel.fileno())
+        channel.close()
+        with suppress(OSError):
+            self._wake_channel_path.unlink(missing_ok=True)
 
     def _safe_failure(self, message: str) -> str:
         try:

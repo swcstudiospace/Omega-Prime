@@ -162,10 +162,13 @@ class LeafDaemon:
                         result, asyncio.CancelledError
                     ):
                         clean = False
-            try:
-                await outbox.relay_once(bus)
-            except Exception:
-                clean = False
+            # Stop the relay before the final drain: serve() may be
+            # mid-pass holding the relay lock inside a long client
+            # operation (producer creation retries run to the client
+            # operation timeout), and a final relay_once queued behind
+            # that lock would stall shutdown past any caller's patience.
+            # Cancelling first is safe — an interrupted send leaves its
+            # row pending, and the final pass below retries it.
             relay_task.cancel()
             with suppress(asyncio.CancelledError):
                 await relay_task
@@ -174,6 +177,10 @@ class LeafDaemon:
                 and not relay_task.cancelled()
                 and relay_task.exception() is not None
             ):
+                clean = False
+            try:
+                await outbox.relay_once(bus)
+            except Exception:
                 clean = False
             try:
                 if await outbox.pending():
