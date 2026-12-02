@@ -25,6 +25,8 @@ from typing import Protocol
 from omega_prime.eventstream.config import EventStreamConfig
 from omega_prime.eventstream.envelope import PublishRequest
 from omega_prime.eventstream.leaf import LEAF_PRODUCER_NAME
+from omega_prime.eventstream.leaf.credential_watch import CredentialWatchSource
+from omega_prime.eventstream.leaf.journald import JournaldSource
 from omega_prime.eventstream.outbox import OutboxRecord, SQLiteOutbox
 from omega_prime.eventstream.ports import Publisher
 
@@ -63,6 +65,8 @@ class JobWrapperSource:
 #: The explicit source registry: name -> source factory. No discovery.
 SOURCE_REGISTRY: dict[str, Callable[[], LeafSource]] = {
     JobWrapperSource.name: JobWrapperSource,
+    JournaldSource.name: JournaldSource,
+    CredentialWatchSource.name: CredentialWatchSource.from_environment,
 }
 
 
@@ -139,6 +143,12 @@ class LeafDaemon:
             config=self._config,
         )
         self._outbox = outbox
+        # Sources that consume outbox state (the journald follower's
+        # pressure seam) bind to the live outbox before they start.
+        for source in self._sources:
+            bind_outbox = getattr(source, "bind_outbox", None)
+            if callable(bind_outbox):
+                bind_outbox(outbox)
         bus = self._bus_factory(outbox)
         relay_task = asyncio.create_task(outbox.serve(bus))
 

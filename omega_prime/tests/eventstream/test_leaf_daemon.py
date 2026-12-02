@@ -62,9 +62,13 @@ async def _wait_for(predicate: Any, *, timeout: float = 10.0) -> None:
     await asyncio.wait_for(poll(), timeout=timeout)
 
 
-def test_registry_contains_only_the_wrapper_source() -> None:
-    assert set(SOURCE_REGISTRY) == {"job-wrapper"}
-    assert [source.name for source in default_sources()] == ["job-wrapper"]
+def test_registry_contains_the_declared_sources() -> None:
+    assert set(SOURCE_REGISTRY) == {"job-wrapper", "journald", "credential-watch"}
+    assert [source.name for source in default_sources()] == [
+        "job-wrapper",
+        "journald",
+        "credential-watch",
+    ]
 
 
 def test_append_wakes_relay_and_shutdown_drains_clean(tmp_path: Path) -> None:
