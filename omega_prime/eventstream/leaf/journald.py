@@ -195,7 +195,8 @@ MAPPING_TABLE: tuple[MappingRow, ...] = (
         name="sshd-session-opened",
         identifier="sshd",
         pattern=re.compile(
-            r"^pam_unix\(sshd:session\): session opened for user (?P<user>\S+)"
+            r"^pam_unix\(sshd:session\): session opened for user"
+            r" (?P<user>[^\s(]+)(?:\(uid=\d+\))?"
         ),
         disposition="omega.auth.session.login_succeeded",
         note="PAM session open; distinct observation from sshd-accepted.",
@@ -227,7 +228,8 @@ MAPPING_TABLE: tuple[MappingRow, ...] = (
         name="sudo-session-opened",
         identifier="sudo",
         pattern=re.compile(
-            r"^pam_unix\(sudo:session\): session opened for user (?P<target>\S+)"
+            r"^pam_unix\(sudo:session\): session opened for user"
+            r" (?P<target>[^\s(]+)(?:\(uid=\d+\))?"
             r" by (?:(?P<actor>[^\s(]+) *)?\(uid=(?P<uid>\d+)\)"
         ),
         disposition="omega.auth.session.login_succeeded",
@@ -252,7 +254,7 @@ MAPPING_TABLE: tuple[MappingRow, ...] = (
     MappingRow(
         name="sudo-command",
         identifier="sudo",
-        pattern=re.compile(r"^\S+ : TTY="),
+        pattern=re.compile(r"^\s*\S+ : .*; COMMAND="),
         disposition="unmapped",
         note="Command execution is not an authentication event.",
     ),

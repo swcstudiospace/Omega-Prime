@@ -62,7 +62,8 @@ FAILED = _line(
 )
 SESSION_OPENED = _line(
     "sshd",
-    "pam_unix(sshd:session): session opened for user alice by (uid=0)",
+    "pam_unix(sshd:session): session opened for user alice(uid=1000) "
+    "by alice(uid=1000)",
     cursor="c-opened",
 )
 SESSION_CLOSED = _line(
@@ -83,7 +84,7 @@ PAM_AUTH_FAILURE = _line(
 )
 SUDO_OPENED = _line(
     "sudo",
-    "pam_unix(sudo:session): session opened for user root by alice(uid=1000)",
+    "pam_unix(sudo:session): session opened for user root(uid=0) by alice(uid=1000)",
     cursor="c-sudo-opened",
 )
 SUDO_OPENED_UID_ONLY = _line(
@@ -104,7 +105,7 @@ SUDO_CLOSED = _line(
 )
 SUDO_COMMAND = _line(
     "sudo",
-    "alice : TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/bin/ls",
+    "    alice : PWD=/home/alice ; USER=root ; COMMAND=/bin/ls",
     cursor="c-sudo-command",
 )
 
