@@ -26,6 +26,7 @@ from omega_prime.eventstream.config import EventStreamConfig
 from omega_prime.eventstream.envelope import PublishRequest
 from omega_prime.eventstream.leaf import LEAF_PRODUCER_NAME
 from omega_prime.eventstream.leaf.credential_watch import CredentialWatchSource
+from omega_prime.eventstream.leaf.dbus_units import DbusUnitsSource
 from omega_prime.eventstream.leaf.journald import JournaldSource
 from omega_prime.eventstream.outbox import OutboxRecord, SQLiteOutbox
 from omega_prime.eventstream.ports import Publisher
@@ -67,6 +68,7 @@ SOURCE_REGISTRY: dict[str, Callable[[], LeafSource]] = {
     JobWrapperSource.name: JobWrapperSource,
     JournaldSource.name: JournaldSource,
     CredentialWatchSource.name: CredentialWatchSource.from_environment,
+    DbusUnitsSource.name: DbusUnitsSource.from_environment,
 }
 
 

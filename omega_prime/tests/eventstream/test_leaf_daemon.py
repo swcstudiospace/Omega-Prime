@@ -63,11 +63,17 @@ async def _wait_for(predicate: Any, *, timeout: float = 10.0) -> None:
 
 
 def test_registry_contains_the_declared_sources() -> None:
-    assert set(SOURCE_REGISTRY) == {"job-wrapper", "journald", "credential-watch"}
+    assert set(SOURCE_REGISTRY) == {
+        "job-wrapper",
+        "journald",
+        "credential-watch",
+        "dbus-units",
+    }
     assert [source.name for source in default_sources()] == [
         "job-wrapper",
         "journald",
         "credential-watch",
+        "dbus-units",
     ]
 
 

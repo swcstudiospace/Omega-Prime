@@ -39,6 +39,9 @@ eventstream = [
   "pulsar-client==3.13.0",
   "pydantic>=2.13,<3",
   "httpx>=0.28,<1",
+  # Pure-Python D-Bus client for the leaf's systemd unit-state source
+  # (leaf/dbus_units.py); lazily imported by the production binding only.
+  "jeepney>=0.9,<1",
 ]
 ci-runners = [
   "uvicorn>=0.30",
