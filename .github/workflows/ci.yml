@@ -6,10 +6,15 @@ on:
 
 # Shared receipt logic lives in omega_prime/scripts/ci_receipt.py (stdlib only).
 #
-# Runner: every job runs on the GitHub-hosted runners (ubuntu-latest; formerly the omega-ci pool [self-hosted, linux, x64,
-# omega-ci], docs/ci-runners.md), never on GitHub-hosted runners. Interpreters
-# and Node come from the runner image's read-only tool cache (setup-python /
-# setup-node cache hits); installs land in the job's own HOME.
+# Runner: every job runs on the self-hosted estate runner vps-1
+# ([self-hosted, vps]; Migration Phase 2, 2026-12-08 — formerly
+# ubuntu-latest, and before that the omega-ci pool, docs/ci-runners.md).
+# vps-1 was chosen over muse-vm-1 by weight: the Python matrix, the Node
+# suite and the eventstream-it service container (Docker daemon) need the
+# VPS's capacity. Interpreters and Node are provisioned per job by
+# setup-python / setup-node (a version the host lacks is downloaded into
+# this job's temp dir; see the tool-cache step in the matrix jobs);
+# installs land in the job's own HOME.
 # Fork pull requests never reach the pool (job-level same-repository guard).
 
 # Least privilege: checkout reads content; artifact upload uses the Actions
@@ -28,7 +33,7 @@ concurrency:
 jobs:
   verify:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, vps]
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -152,7 +157,7 @@ jobs:
           if-no-files-found: warn
   lint:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, vps]
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -223,7 +228,7 @@ jobs:
         run: python3 omega_prime/scripts/ci_receipt.py summary
   types:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, vps]
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -291,7 +296,7 @@ jobs:
         run: python3 omega_prime/scripts/ci_receipt.py summary
   docs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, vps]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -323,7 +328,7 @@ jobs:
   # fails the job naming the disagreeing pair (see sidecar/provenance.py).
   redteam-provenance:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, vps]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -347,7 +352,7 @@ jobs:
   # binary, no network.
   sandbox-policy-drift:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, vps]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -378,7 +383,7 @@ jobs:
 
   eventstream-ts:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, vps]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -414,7 +419,7 @@ jobs:
   # skipped or moved off the pool.
   eventstream-it:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, vps]
     timeout-minutes: 45
     permissions:
       contents: read
